@@ -1,0 +1,72 @@
+/* ReviewDrop on the web: the add-on's look (app.css) with a little more motion.
+   Only transform and opacity move, entrances ease out and run once, nothing loops, and
+   nothing moves at all for people who ask their system for less motion. */
+:root { --out: cubic-bezier(0.23, 1, 0.32, 1); }
+
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes settle { from { transform: translateY(-22px); } }
+@keyframes mark-in { from { opacity: 0; transform: translateY(-10px) scale(0.9); } }
+@keyframes stage-in { from { opacity: 0; transform: scale(0.985); } }
+@keyframes side-in { from { opacity: 0; transform: translateX(14px); } }
+@keyframes slide-in { from { opacity: 0; transform: translateX(-8px); } }
+@keyframes pop { from { opacity: 0; transform: scale(0.96); } }
+
+/* while the app's code loads: the mark, settling in */
+.boot { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; background: var(--night); transition: opacity 200ms ease-out; }
+.boot.gone { opacity: 0; pointer-events: none; }
+.boot .brand-mark { width: 44px; height: 44px; border-radius: 13px; animation: mark-in 700ms var(--out) backwards; }
+
+/* home: the blue block settles in from the top bar, the greeting rises, then the
+   sections one after another */
+.hero, .hero-foot { animation: settle 560ms var(--out) backwards; }
+.hero .hello h2 { animation: rise 420ms var(--out) 90ms backwards; }
+.scroll > .home-wide > * { animation: rise 380ms var(--out) 140ms backwards; }
+.scroll > .home-wide > :nth-child(2) { animation-delay: 180ms; }
+.scroll > .home-wide > :nth-child(3) { animation-delay: 220ms; }
+.scroll > .home-wide > :nth-child(4) { animation-delay: 260ms; }
+.scroll > .home-wide > :nth-child(5) { animation-delay: 300ms; }
+.scroll > .home-wide > :nth-child(6) { animation-delay: 340ms; }
+.scroll > .home-wide > :nth-child(n + 7) { animation-delay: 380ms; }
+/* and once, a drop forms on the block's tab and falls */
+.hero-tab::before {
+  content: ''; position: absolute; right: 30px; top: 100%; margin-top: -8px; width: 10px; height: 13px;
+  background: var(--block); border-radius: 50% 50% 50% 50% / 58% 58% 42% 42%; transform-origin: 50% 0;
+  pointer-events: none; opacity: 0; animation: tab-drip 1500ms 700ms both;
+}
+@keyframes tab-drip {
+  0% { opacity: 1; transform: translateY(0) scale(0.2); animation-timing-function: var(--out); }
+  40% { opacity: 1; transform: translateY(3px) scale(0.92, 1.06); animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45); }
+  100% { opacity: 0; transform: translateY(64px) scale(0.8, 1); }
+}
+
+/* lists: the arrow at the end of a row leans the way it goes */
+.row .row-end > .ic:last-child { transition: transform 160ms ease-out; }
+@media (hover: hover) and (pointer: fine) {
+  .row:hover .row-end > .ic:last-child { transform: translateX(2px); }
+}
+
+/* sign-in: the words, the button and the points one after another */
+.setup > * { animation: rise 420ms var(--out) 60ms backwards; }
+.setup > :nth-child(2) { animation-delay: 110ms; }
+.setup > :nth-child(3) { animation-delay: 160ms; }
+.setup > :nth-child(4) { animation-delay: 210ms; }
+.setup > :nth-child(n + 5) { animation-delay: 260ms; }
+
+/* review: the picture opens up, the notes slide in beside it */
+.review .stage { animation: stage-in 420ms var(--out) backwards; }
+.review .side { animation: side-in 420ms var(--out) 80ms backwards; }
+
+/* comments and files: in a short stagger as a screen opens, one by one after that
+   (web/motion.js marks the ones a screen hasn't shown yet) */
+.rd-in { animation: rise 340ms var(--out) backwards; animation-delay: calc(var(--i, 0) * 40ms + 120ms); }
+.c-item.rd-new { animation: slide-in 420ms var(--out) backwards; }
+.card.rd-new { animation: pop 300ms var(--out) backwards; }
+
+/* the tests' stand-in for Google's file picker */
+.test-picker .pick-list { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow: auto; }
+.test-picker .dialog-actions { padding: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .boot .brand-mark, .hero, .hero-foot, .hero .hello h2, .scroll > .home-wide > *, .hero-tab::before,
+  .setup > *, .review .stage, .review .side, .rd-in, .rd-new { animation: none !important; }
+}

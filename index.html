@@ -4,27 +4,669 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>ReviewDrop</title>
+<meta name="theme-color" content="#2146bb">
+<title>ReviewDrop · Frame-accurate video review on Google Drive</title>
+<meta name="description" content="Review your Google Drive videos frame by frame: notes on the exact frame, drawings, ranges, versions and approvals.">
 <link rel="icon" href="icon128.png">
+<link rel="preload" href="fonts/DMSans.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="site.css">
+<script>document.documentElement.classList.add('js');</script>
 <style>
-  :root { color-scheme: dark; }
-  html { background: #0a0d14; }
-  body { margin: 0 auto; max-width: 720px; padding: 72px 24px; font: 17px/1.6 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #cfd6e2; -webkit-font-smoothing: antialiased; }
-  .mark { display: flex; align-items: center; gap: 14px; color: #fff; font-size: 28px; font-weight: 700; }
-  .mark img { width: 48px; height: 48px; }
-  h1 { color: #fff; font-size: 40px; line-height: 1.15; margin: 40px 0 16px; text-wrap: balance; }
-  p { margin: 0 0 16px; text-wrap: pretty; }
-  a { color: #8ab4ff; }
-  .links { margin-top: 32px; display: flex; gap: 24px; flex-wrap: wrap; }
+  /* ---------- the hero: one solid blue block, curved at the bottom right, with a tab at
+     its foot (the app's home), the words on the left and the app at work on the right */
+  .hero { background: var(--block); border-bottom-right-radius: 56px; color: rgba(255, 255, 255, 0.86); }
+  .hero-grid { display: grid; grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.28fr); align-items: center; gap: 48px; padding: 36px 0 76px; }
+  .hero .kicker { color: rgba(255, 255, 255, 0.78); }
+  .hero h1 { margin: 16px 0 20px; font-size: clamp(42px, 5vw, 66px); line-height: 1.02; font-weight: 800; letter-spacing: -0.035em; color: #fff; }
+  .hero h1 .ln { display: block; }
+  .lead { max-width: 33em; font-size: 18px; line-height: 1.55; color: rgba(255, 255, 255, 0.86); }
+  .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; margin-top: 30px; }
+  .hero-actions .quiet-link { margin-left: -4px; } /* its padding is hit area: line the words up */
+  .hero-fine { margin-top: 16px; font-size: 14px; color: rgba(255, 255, 255, 0.7); }
+  .hero-foot { display: flex; }
+  .hero-tab {
+    position: relative; margin: 0; padding: 0 30px 22px max(24px, calc((100% - 1180px) / 2));
+    max-width: calc(100% - 26px); /* room for the curve beside it */
+    background: var(--block); border-bottom-right-radius: 26px; color: rgba(255, 255, 255, 0.9); font: 700 15px/20px var(--font);
+  }
+  /* the inside curve where the tab leaves the block */
+  .hero-tab::after { content: ''; position: absolute; left: 100%; top: 0; width: 26px; height: 26px; background: radial-gradient(circle at 100% 100%, transparent 25.5px, var(--block) 26px); }
+  /* once, a drop forms on the tab and falls */
+  .hero-tab::before {
+    content: ''; position: absolute; right: 44px; top: 100%; margin-top: -9px; width: 12px; height: 15px; pointer-events: none;
+    background: var(--block); border-radius: 50% 50% 50% 50% / 58% 58% 42% 42%; transform-origin: 50% 0; opacity: 0;
+  }
+  .js .hero-tab::before { animation: tab-drip 1700ms 1300ms both; }
+  @keyframes tab-drip {
+    0% { opacity: 1; transform: translateY(0) scale(0.2); animation-timing-function: var(--out); }
+    42% { opacity: 1; transform: translateY(3px) scale(0.92, 1.08); animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45); }
+    100% { opacity: 0; transform: translateY(120px) scale(0.8, 1); }
+  }
+  @media (max-width: 1020px) {
+    .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 40px; padding-bottom: 56px; }
+  }
+  @media (max-width: 560px) {
+    .hide-s { display: none; }
+    .hero { border-bottom-right-radius: 40px; }
+    .lead { font-size: 17px; }
+  }
+
+  /* the hero comes in in parts: the words, then the app */
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+  @keyframes demo-in { from { opacity: 0; transform: translateY(28px) scale(0.97); } }
+  .js .in1, .js .in2, .js .in3, .js .in4, .js .in5, .js .in6 { animation: rise 720ms var(--out) backwards; }
+  .js .in1 { animation-delay: 60ms; }
+  .js .in2 { animation-delay: 130ms; }
+  .js .in3 { animation-delay: 200ms; }
+  .js .in4 { animation-delay: 290ms; }
+  .js .in5 { animation-delay: 370ms; }
+  .js .in6 { animation-delay: 430ms; }
+  .js .in-demo { animation: demo-in 1000ms var(--out) 240ms backwards; }
+
+  /* ---------- the app at work (a picture of it: role="img"). Every size is a multiple of
+     --u, one hundredth of the demo's width, so it scales as one piece with its column; a
+     phone gets a bigger share of it, stacked (the container query at the end). */
+  .demo {
+    container-type: inline-size; position: relative; width: 100%; overflow: hidden; border-radius: 20px;
+    background: var(--night); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 30px 60px rgba(6, 12, 40, 0.45);
+    font-family: var(--font); color: var(--text-2); user-select: none; --p: 0.16; --u: 1cqw;
+  }
+  .d-top { display: flex; align-items: center; gap: calc(1.6 * var(--u)); height: calc(9 * var(--u)); padding: 0 calc(2.2 * var(--u)); }
+  .d-back { width: calc(3.4 * var(--u)); height: calc(3.4 * var(--u)); color: var(--text-3); }
+  .d-title { flex: 1; min-width: 0; }
+  .d-title b { display: block; color: #fff; font-size: calc(2.2 * var(--u)); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .d-sub { display: flex; align-items: center; gap: calc(0.9 * var(--u)); margin-top: calc(0.6 * var(--u)); }
+  .d-chip { display: inline-flex; align-items: center; height: calc(3 * var(--u)); padding: 0 calc(1.2 * var(--u)); border-radius: 99px; background: var(--s2); color: #fff; font: 700 calc(1.55 * var(--u))/1 var(--font); }
+  .d-status { position: relative; display: inline-grid; height: calc(3 * var(--u)); }
+  .d-status .st { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: calc(0.6 * var(--u)); padding: 0 calc(1.3 * var(--u)); border-radius: 99px; font: 700 calc(1.55 * var(--u))/1 var(--font); transition: opacity 260ms ease-out, transform 260ms var(--out), filter 260ms ease-out; }
+  .d-status .st svg { width: calc(1.6 * var(--u)); height: calc(1.6 * var(--u)); }
+  .st-prog { background: var(--gold); color: #2a1d00; }
+  .st-ok { background: var(--mint); color: #062316; opacity: 0; transform: scale(0.6); filter: blur(4px); }
+  .approved .st-prog { opacity: 0; transform: scale(0.6); filter: blur(4px); }
+  .approved .st-ok { opacity: 1; transform: none; filter: none; }
+  .d-people { display: flex; }
+  .d-people .av + .av { margin-left: calc(-0.8 * var(--u)); }
+  .av { width: calc(3.4 * var(--u)); height: calc(3.4 * var(--u)); border-radius: 50%; display: grid; place-items: center; font: 800 calc(1.3 * var(--u))/1 var(--num); color: #0b0b0d; box-shadow: 0 0 0 calc(0.3 * var(--u)) var(--night); flex: none; }
+  .av.a1 { background: var(--gold); }
+  .av.a2 { background: var(--soft); }
+  .d-share { height: calc(3.8 * var(--u)); padding: 0 calc(1.6 * var(--u)); border-radius: 99px; background: var(--s2); color: #fff; display: inline-flex; align-items: center; font: 700 calc(1.55 * var(--u))/1 var(--font); }
+
+  .d-body { display: grid; grid-template-columns: minmax(0, 1fr) calc(33 * var(--u)); gap: calc(1.8 * var(--u)); padding: 0 calc(1.8 * var(--u)) calc(1.8 * var(--u)); }
+  .d-stage { position: relative; aspect-ratio: 16 / 9; border-radius: calc(1.6 * var(--u)); overflow: hidden; background: #1a2f78; }
+  .d-stage svg { width: 100%; height: 100%; }
+  .scene .car { transform: translateX(calc(var(--p) * 520px)); }
+  .scene .moon { transform: translateY(calc(var(--p) * -26px)); }
+  .scene .scribble { fill: none; stroke: var(--gold); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 700ms cubic-bezier(0.45, 0, 0.25, 1), opacity 300ms ease-out; }
+  .drawn .scene .scribble { stroke-dashoffset: 0; }
+  .playing .scene .scribble { opacity: 0; transition-duration: 0ms, 200ms; }
+
+  .d-transport { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: calc(1.6 * var(--u)); margin-top: calc(1.4 * var(--u)); }
+  .d-play { position: relative; width: calc(4.6 * var(--u)); height: calc(4.6 * var(--u)); border-radius: 50%; background: #fff; color: var(--night); display: grid; place-items: center; }
+  .d-play svg { grid-area: 1 / 1; width: calc(1.9 * var(--u)); height: calc(1.9 * var(--u)); transition: opacity 160ms ease-out, transform 200ms var(--out); }
+  .d-play .i-pause { opacity: 0; transform: scale(0.5); }
+  .playing .d-play .i-pause { opacity: 1; transform: none; }
+  .playing .d-play .i-play { opacity: 0; transform: scale(0.5); }
+  .d-tc { font: 700 calc(1.8 * var(--u))/1 var(--num); font-variant-numeric: tabular-nums; color: #fff; white-space: nowrap; }
+  .d-line { position: relative; height: calc(4.6 * var(--u)); }
+  .d-track { position: absolute; left: 0; right: 0; top: 50%; height: calc(0.7 * var(--u)); margin-top: calc(-0.35 * var(--u)); border-radius: calc(1 * var(--u)); background: var(--track); overflow: hidden; }
+  .d-fill { position: absolute; inset: 0; background: var(--accent); transform-origin: 0 50%; transform: scaleX(var(--p)); }
+  .d-headbox { position: absolute; inset: 0; transform: translateX(calc(var(--p) * 100%)); pointer-events: none; }
+  .d-head { position: absolute; left: 0; top: 50%; width: calc(2 * var(--u)); height: calc(2 * var(--u)); margin: calc(-1 * var(--u)) 0 0 calc(-1 * var(--u)); border-radius: 50%; background: #fff; box-shadow: 0 0 0 calc(0.3 * var(--u)) var(--night); }
+  .d-mk { position: absolute; top: 0; width: calc(2.6 * var(--u)); height: calc(2.6 * var(--u)); margin-left: calc(-1.3 * var(--u)); border-radius: 50%; display: grid; place-items: center; font: 800 calc(1 * var(--u))/1 var(--num); color: #0b0b0d; opacity: 0; transform: translateY(calc(0.8 * var(--u))) scale(0.4); transition: opacity 220ms ease-out, transform 360ms var(--out); }
+  .d-mk.m1 { left: 34%; background: var(--gold); }
+  .d-mk.m2 { left: 58%; background: var(--soft); }
+  .sent .d-mk.m1, .live .d-mk.m2 { opacity: 1; transform: none; }
+
+  .d-side { display: flex; flex-direction: column; min-width: 0; }
+  .d-tabs { display: flex; gap: calc(0.6 * var(--u)); padding: calc(0.5 * var(--u)); border-radius: 99px; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); align-self: flex-start; }
+  .d-tabs span { padding: calc(0.8 * var(--u)) calc(1.3 * var(--u)); border-radius: 99px; font: 700 calc(1.45 * var(--u))/1 var(--font); color: var(--text-3); }
+  .d-tabs span:first-child { background: var(--s3); color: #fff; }
+  .d-tabs b { font-family: var(--num); color: var(--soft); font-variant-numeric: tabular-nums; }
+  .d-list { flex: 1; display: flex; flex-direction: column; gap: calc(1 * var(--u)); margin-top: calc(1.3 * var(--u)); min-height: 0; }
+  .d-c { padding: calc(1.3 * var(--u)) calc(1.4 * var(--u)); border-radius: calc(1.4 * var(--u)); background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); opacity: 0; transform: translateX(calc(-1.2 * var(--u))); transition: opacity 320ms ease-out, transform 480ms var(--out); }
+  .sent .d-c.c1, .live .d-c.c2 { opacity: 1; transform: none; }
+  .d-c header { display: flex; align-items: center; gap: calc(0.8 * var(--u)); }
+  .d-c header .av { width: calc(2.8 * var(--u)); height: calc(2.8 * var(--u)); font-size: calc(1.1 * var(--u)); box-shadow: none; }
+  .d-c .who { color: #fff; font: 700 calc(1.55 * var(--u))/1.2 var(--font); }
+  .d-c .n { color: var(--text-3); font: 800 calc(1.3 * var(--u))/1 var(--num); }
+  .d-c .tc { margin-top: calc(0.8 * var(--u)); color: var(--soft); font: 700 calc(1.4 * var(--u))/1 var(--num); font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: calc(0.7 * var(--u)); }
+  .d-c .tc svg { width: calc(1.4 * var(--u)); height: calc(1.4 * var(--u)); color: var(--gold); }
+  .d-c p { margin-top: calc(0.6 * var(--u)); color: var(--text-2); font-size: calc(1.55 * var(--u)); line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .d-live { display: inline-flex; align-items: center; gap: calc(0.5 * var(--u)); margin-left: auto; color: var(--mint); font: 700 calc(1.3 * var(--u))/1 var(--font); }
+  .d-live::before { content: ''; width: calc(0.8 * var(--u)); height: calc(0.8 * var(--u)); border-radius: 50%; background: var(--mint); }
+  .d-compose { margin-top: calc(1.3 * var(--u)); }
+  .d-input { position: relative; display: flex; align-items: center; height: calc(4.6 * var(--u)); padding: 0 calc(1.3 * var(--u)); border-radius: calc(1.2 * var(--u)); background: var(--ink); box-shadow: inset 0 0 0 1px var(--line-2); font-size: calc(1.5 * var(--u)); color: #fff; white-space: nowrap; overflow: hidden; transition: box-shadow 160ms ease-out; }
+  .focus .d-input { box-shadow: inset 0 0 0 1px var(--soft); }
+  .d-input .ph { position: absolute; left: calc(1.3 * var(--u)); color: var(--text-3); transition: opacity 120ms ease-out; }
+  .focus .d-input .ph { opacity: 0; }
+  .d-caret { display: none; width: 1px; height: calc(1.8 * var(--u)); margin-left: 1px; background: #fff; }
+  .focus .d-caret { display: block; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .d-row { display: flex; align-items: center; justify-content: space-between; gap: calc(1 * var(--u)); margin-top: calc(1 * var(--u)); }
+  .d-row .d-chip { background: transparent; box-shadow: inset 0 0 0 1px rgba(154, 180, 255, 0.45); color: var(--soft); font-family: var(--num); font-variant-numeric: tabular-nums; }
+  .d-send { height: calc(3.6 * var(--u)); padding: 0 calc(2 * var(--u)); border-radius: 99px; background: var(--accent); color: #fff; display: inline-flex; align-items: center; font: 700 calc(1.5 * var(--u))/1 var(--font); transition: transform 120ms ease-out; }
+  .press .d-send { transform: scale(0.96); }
+  /* the loop starts again: what was added fades away */
+  .reset .d-c, .reset .d-mk { opacity: 0 !important; transition-duration: 360ms; }
+
+  /* a narrow demo (phones): the notes go under the player, and everything is drawn larger */
+  @container (max-width: 520px) {
+    .d-top, .d-body { --u: 2.1cqw; }
+    .d-body { grid-template-columns: minmax(0, 1fr); }
+    .d-tabs, .d-compose { display: none; }
+    .d-list { margin-top: 0; }
+  }
+
+  /* ---------- sections */
+  .section { padding: 112px 0 0; }
+  .sec-head { max-width: 40em; margin-bottom: 40px; }
+  .sec-head h2 { margin-top: 12px; font-size: clamp(30px, 3.6vw, 44px); line-height: 1.08; font-weight: 800; letter-spacing: -0.025em; }
+  .sec-head p { margin-top: 14px; font-size: 17px; color: var(--text-3); }
+
+  /* what it does: six cards, each with its own small picture of the thing */
+  .feats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; list-style: none; margin: 0; padding: 0; }
+  .feat { display: flex; flex-direction: column; border-radius: 20px; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; transition: box-shadow 200ms ease-out; }
+  .feat:hover { box-shadow: inset 0 0 0 1px var(--line-2); }
+  .feat h3 { padding: 0 22px; margin-top: 18px; font-size: 18px; line-height: 1.3; font-weight: 700; }
+  .feat p { padding: 0 22px 22px; margin-top: 6px; font-size: 15px; color: var(--text-3); }
+  .viz { position: relative; height: 168px; margin: 10px 10px 0; border-radius: 14px; background: var(--ink); box-shadow: inset 0 0 0 1px var(--line); display: grid; place-items: center; overflow: hidden; }
+  .feat:nth-child(2) { --d: 70ms; }
+  .feat:nth-child(3) { --d: 140ms; }
+  .feat:nth-child(5) { --d: 70ms; }
+  .feat:nth-child(6) { --d: 140ms; }
+  @media (max-width: 980px) { .feats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { .feats { grid-template-columns: minmax(0, 1fr); } .section { padding-top: 84px; } }
+
+  kbd {
+    display: inline-grid; place-items: center; min-width: 40px; height: 40px; padding: 0 10px; border-radius: 10px;
+    background: var(--s2); color: #fff; font: 700 15px/1 var(--font); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.35), inset 0 0 0 1px var(--line-2);
+  }
+  .keys-mini { position: absolute; left: 14px; bottom: 14px; display: flex; gap: 6px; }
+  .keys-mini kbd { min-width: 30px; height: 30px; font-size: 13px; border-radius: 8px; }
+
+  /* 1 the exact frame: the frame count steps on with the arrow key */
+  .tc-big { font: 800 34px/1 var(--num); font-variant-numeric: tabular-nums; color: #fff; display: flex; align-items: flex-start; letter-spacing: -0.01em; }
+  .tc-big .dim { color: var(--text-3); }
+  .roll { display: inline-block; height: 1em; overflow: hidden; color: var(--soft); }
+  .roll > span { display: flex; flex-direction: column; }
+  .roll i { font-style: normal; height: 1em; }
+  .run .roll > span { animation: roll 2.4s var(--out) 300ms both; }
+  @keyframes roll { 0%, 22% { transform: none; } 34%, 60% { transform: translateY(-1em); } 72%, 100% { transform: translateY(-2em); } }
+  .run .k-step { animation: step-key 2.4s 300ms both; }
+  @keyframes step-key { 0%, 18%, 30%, 56%, 68%, 100% { transform: none; background-color: var(--s2); } 24%, 62% { transform: translateY(2px); background-color: var(--s3); } }
+
+  /* 2 drawing: a circle around what you mean, and the note beside it */
+  .mini { width: 78%; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #1a2f78; }
+  .mini svg { width: 100%; height: 100%; }
+  .mini .scr { fill: none; stroke: var(--gold); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+  .run .mini .scr { animation: scribble 900ms cubic-bezier(0.45, 0, 0.25, 1) 300ms both; }
+  @keyframes scribble { to { stroke-dashoffset: 0; } }
+  .bubble { position: absolute; right: 9%; top: 16%; padding: 7px 11px; border-radius: 10px 10px 10px 3px; background: #fff; color: #0b0b0d; font: 700 13px/1 var(--font); opacity: 0; transform: translateY(6px) scale(0.9); transform-origin: 0 100%; }
+  .run .bubble { animation: bubble 420ms var(--out) 1150ms both; }
+  @keyframes bubble { to { opacity: 1; transform: none; } }
+
+  /* 3 a range: I sets the start, O the end */
+  .rail { position: relative; width: 80%; height: 46px; }
+  .rail .tr { position: absolute; left: 0; right: 0; top: 50%; height: 8px; margin-top: -4px; border-radius: 8px; background: var(--track); }
+  .rail .rg { position: absolute; left: 22%; width: 50%; top: 50%; height: 8px; margin-top: -4px; border-radius: 8px; background: var(--accent); transform-origin: 0 50%; transform: scaleX(0); }
+  .rail .bx { position: absolute; inset: 0; pointer-events: none; }
+  .rail .bk { position: absolute; left: 0; top: 50%; width: 12px; height: 34px; margin: -17px 0 0 -6px; border: 3px solid #fff; border-radius: 4px; }
+  .rail .bk.a { border-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .rail .bk.b { border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+  .rail .bx.a { transform: translateX(22%); }
+  .rail .bx.b { transform: translateX(22%); }
+  .run .rail .bx.a .bk { animation: pop-in 360ms var(--out) 300ms both; }
+  .run .rail .bx.b { animation: out-mark 1100ms var(--out) 800ms both; }
+  .run .rail .rg { animation: range-fill 1100ms var(--out) 800ms both; }
+  @keyframes pop-in { from { opacity: 0; transform: scale(0.5); } }
+  @keyframes out-mark { to { transform: translateX(72%); } }
+  @keyframes range-fill { to { transform: scaleX(1); } }
+  .run .k-i { animation: tap 320ms 260ms both; }
+  .run .k-o { animation: tap 320ms 1700ms both; }
+  @keyframes tap { 40% { transform: translateY(2px); background-color: var(--s3); } }
+
+  /* 4 versions: the newer cut wipes across the older one */
+  .cmp { position: relative; width: 78%; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; }
+  .cmp > svg, .cmp-in > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .cmp-mask { position: absolute; inset: 0; overflow: hidden; transform: translateX(52%); }
+  .cmp-in { position: absolute; inset: 0; transform: translateX(-52%); }
+  .cmp-line { position: absolute; left: 0; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: #fff; }
+  .cmp .tag { position: absolute; top: 8px; padding: 4px 8px; border-radius: 99px; background: var(--glass, #111114); color: #fff; font: 700 12px/1 var(--font); }
+  .cmp .tag.l { left: 8px; }
+  .cmp .tag.r { right: 8px; }
+  .run .cmp-mask { animation: wipe 2.6s ease-in-out 300ms both; }
+  .run .cmp-in { animation: wipe-in 2.6s ease-in-out 300ms both; }
+  @keyframes wipe { 45% { transform: translateX(18%); } 100% { transform: translateX(52%); } }
+  @keyframes wipe-in { 45% { transform: translateX(-18%); } 100% { transform: translateX(-52%); } }
+
+  /* 5 approval: one click, and the status says so */
+  .pills { position: relative; display: inline-grid; }
+  .pills .pl { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px; border-radius: 99px; font: 700 15px/1 var(--font); }
+  .pills .pl svg { width: 16px; height: 16px; }
+  .pills .p1 { background: var(--gold); color: #2a1d00; }
+  .pills .p2 { background: var(--mint); color: #062316; opacity: 0; transform: scale(0.25); filter: blur(4px); }
+  .run .pills .p1 { animation: swap-out 300ms ease-out 1250ms both; }
+  .run .pills .p2 { animation: swap-in 360ms var(--out) 1250ms both; }
+  @keyframes swap-out { to { opacity: 0; transform: scale(0.25); filter: blur(4px); } }
+  @keyframes swap-in { to { opacity: 1; transform: none; filter: blur(0); } }
+  .cursor { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: 4px 0 0 18px; color: #fff; transform: translate(70px, 54px); opacity: 0; }
+  .run .cursor { animation: cursor 1500ms var(--out) 200ms both; }
+  @keyframes cursor {
+    0% { opacity: 0; transform: translate(70px, 54px); }
+    15% { opacity: 1; }
+    62% { transform: translate(0, 0) scale(1); }
+    70% { transform: translate(0, 0) scale(0.86); }
+    80%, 100% { opacity: 1; transform: translate(0, 0) scale(1); }
+  }
+
+  /* 6 exports: the notes, as markers your editor opens */
+  .files { display: grid; grid-template-columns: repeat(2, auto); gap: 10px; }
+  .file { display: flex; align-items: center; gap: 10px; padding: 9px 13px 9px 9px; border-radius: 12px; background: var(--s2); box-shadow: inset 0 0 0 1px var(--line); }
+  .file b { display: grid; place-items: center; width: 38px; height: 26px; border-radius: 7px; background: var(--accent); color: #fff; font: 800 11px/1 var(--num); }
+  .file span { color: var(--text-2); font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .run .file { animation: drop-in 520ms var(--out) both; }
+  .run .file:nth-child(1) { animation-delay: 300ms; }
+  .run .file:nth-child(2) { animation-delay: 390ms; }
+  .run .file:nth-child(3) { animation-delay: 480ms; }
+  .run .file:nth-child(4) { animation-delay: 570ms; }
+  @keyframes drop-in { from { opacity: 0; transform: translateY(-14px); } }
+
+  /* how it works: three steps on one line that draws itself */
+  .steps { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; list-style: none; margin: 0; padding: 0; }
+  .steps::before { content: ''; position: absolute; left: 22px; right: calc((100% - 56px) / 3 - 22px); top: 21px; height: 2px; background: var(--s3); transform-origin: 0 50%; }
+  .js .steps::before { transform: scaleX(0); transition: transform 1200ms var(--out) 200ms; }
+  .js .steps.in::before { transform: none; }
+  .steps li { position: relative; }
+  .steps .n { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: #fff; font: 800 17px/1 var(--num); box-shadow: 0 0 0 6px var(--night); }
+  .js .steps .n { opacity: 0; transform: scale(0.5); transition: opacity 300ms ease-out, transform 500ms var(--out); }
+  .js .steps.in .n { opacity: 1; transform: none; }
+  .js .steps.in li:nth-child(2) .n { transition-delay: 450ms; }
+  .js .steps.in li:nth-child(3) .n { transition-delay: 900ms; }
+  .steps h3 { margin-top: 20px; font-size: 20px; line-height: 1.3; }
+  .steps p { margin-top: 8px; color: var(--text-3); font-size: 15.5px; }
+  @media (max-width: 760px) {
+    .steps { grid-template-columns: minmax(0, 1fr); gap: 34px; }
+    .steps::before { left: 21px; right: auto; top: 22px; bottom: 22px; width: 2px; height: auto; transform-origin: 50% 0; }
+    .js .steps::before { transform: scaleY(0); }
+    .steps li { padding-left: 68px; }
+    .steps .n { position: absolute; left: 0; top: 0; }
+    .steps h3 { margin-top: 8px; }
+  }
+
+  /* keyboard */
+  .keys { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 48px; align-items: center; }
+  .keys .sec-head { margin: 0; }
+  .keyboard { display: flex; flex-wrap: wrap; gap: 14px 18px; padding: 28px; border-radius: 24px; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); }
+  .kg { display: flex; align-items: center; gap: 8px; padding: 8px 14px 8px 8px; border-radius: 16px; background: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+  .kg span { margin-left: 4px; color: var(--text-2); font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .kg kbd { min-width: 46px; height: 46px; font-size: 17px; border-radius: 12px; transition: transform 120ms ease-out, background-color 120ms ease-out; }
+  .kg kbd.wide { min-width: 108px; }
+  @media (hover: hover) and (pointer: fine) { .kg kbd:hover { transform: translateY(2px); background-color: var(--s3); } }
+  .keyboard.in kbd { animation: tap 360ms var(--kd, 0ms) both; }
+  @media (max-width: 900px) { .keys { grid-template-columns: minmax(0, 1fr); gap: 32px; } }
+
+  /* the files stay in Drive */
+  .privacy { display: flex; align-items: flex-start; gap: 22px; padding: 30px 32px; border-radius: 24px; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); }
+  .privacy .ic { flex: none; width: 52px; height: 52px; border-radius: 16px; background: var(--ink); box-shadow: inset 0 0 0 1px var(--line-2); display: grid; place-items: center; color: var(--mint); }
+  .privacy h2 { font-size: 22px; line-height: 1.3; }
+  .privacy p { margin-top: 8px; color: var(--text-3); max-width: 52em; }
+  .privacy a { display: inline-block; margin-top: 12px; font-weight: 700; text-decoration: none; }
+  .privacy a:hover { text-decoration: underline; text-underline-offset: 4px; }
+  @media (max-width: 560px) { .privacy { flex-direction: column; padding: 24px; } }
+
+  /* the end: the block again, curved at the top left this time */
+  .end { margin-top: 112px; background: var(--block); border-top-left-radius: 56px; color: rgba(255, 255, 255, 0.86); }
+  .end .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 28px 40px; padding: 72px 0 64px; }
+  .end h2 { font-size: clamp(34px, 4.4vw, 56px); line-height: 1.04; font-weight: 800; letter-spacing: -0.03em; color: #fff; }
+  .end p { margin-top: 12px; font-size: 18px; }
+  .foot.on-block { background: var(--block); color: rgba(255, 255, 255, 0.72); padding-top: 0; }
+  .foot.on-block a { color: #fff; }
+  .foot.on-block .end-rule { width: 100%; height: 1px; background: rgba(255, 255, 255, 0.18); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .js .in1, .js .in2, .js .in3, .js .in4, .js .in5, .js .in6, .js .in-demo, .js .hero-tab::before { animation: none; }
+    .run *, .keyboard.in kbd { animation: none !important; }
+    .js .steps::before, .js .steps .n { transition: none; }
+    .d-status .st, .d-c, .d-mk, .d-play svg, .scene .scribble { transition: none !important; }
+  }
 </style>
 </head>
 <body>
-<div class="mark"><img src="icon128.png" alt="">ReviewDrop</div>
-<h1>Frame-accurate video review on Google Drive</h1>
-<p>A side-panel extension for Chrome and Brave. Choose a video from your Drive, pause on a frame and leave a note or a drawing. Send the cut to your client, who comments on the frame and presses Approve or Request changes. Notes sync live: everyone who opens the file in ReviewDrop sees them as they are written, even on a file shared view-only.</p>
-<p>Sign in with Google and allow the files you choose: nothing to set up. ReviewDrop opens only the Drive files you pick for it, unless you allow it your whole Drive: then it lists every folder and file the way Google Drive does, so you can open any cut in a project folder and see each new file shared with you for review.</p>
-<p>Free for 7 days with every feature, no card needed. Then $6.99 a month, or $60 a year, and you can cancel anytime. Clients who review what you send them use it free.</p>
-<p>ReviewDrop talks to Google: Drive for your files, and a Firebase database in ReviewDrop’s Google project for the live notes. Your files stream straight from Google Drive to your browser and never pass through ReviewDrop’s servers. It checks a license key with Dodo Payments and reads its prices from this site. The <a href="privacy.html">privacy policy</a> lists exactly what it reads and keeps.</p>
-<div class="links"><a href="privacy.html">Privacy policy</a><a href="support.html">Support</a></div>
+<header class="hero on-block">
+  <div class="wrap top">
+    <a class="brand" href="./" aria-label="ReviewDrop home"><span class="mark"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5.2 3.4v9.2a.6.6 0 0 0 .92.5l7.1-4.6a.6.6 0 0 0 0-1L6.12 2.9a.6.6 0 0 0-.92.5z"/></svg></span>ReviewDrop</a>
+    <nav>
+      <a class="quiet-link hide-s" href="app/">Sign in</a>
+      <a class="cta sm" href="app/">Open ReviewDrop</a>
+    </nav>
+  </div>
+  <div class="wrap hero-grid">
+    <div>
+      <p class="kicker in1">Video review on Google Drive</p>
+      <h1><span class="ln in2">Review your Drive videos,</span> <span class="ln in3">frame by frame.</span></h1>
+      <p class="lead in4">Pause anywhere and type: the note lands on that exact frame. Draw on the picture, mark a range, approve the cut. Everyone on the file sees your notes live.</p>
+      <div class="hero-actions in5">
+        <a class="cta" href="app/">Open ReviewDrop <svg class="arrow" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
+        <a class="quiet-link" href="#features">See what it does</a>
+      </div>
+      <p class="hero-fine in6" id="price-line">Free for now. Sign in with your Google account.</p>
+    </div>
+
+    <div class="in-demo">
+      <div class="demo" id="demo" role="img" aria-label="ReviewDrop at work: a video paused on frame 00:00:06:20, a note typed on that frame, a circle drawn around the moon, a teammate’s note arriving live, and the cut marked Approved.">
+        <div class="d-top" aria-hidden="true">
+          <svg class="d-back" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg>
+          <div class="d-title">
+            <b>night_drive_v3.mp4</b>
+            <div class="d-sub">
+              <span class="d-chip">V3</span>
+              <span class="d-status">
+                <span class="st st-prog">In progress</span>
+                <span class="st st-ok"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-6.5"/></svg>Approved</span>
+              </span>
+            </div>
+          </div>
+          <div class="d-people"><span class="av a1">S</span><span class="av a2">A</span></div>
+          <span class="d-share">Share</span>
+        </div>
+        <div class="d-body" aria-hidden="true">
+          <div>
+            <div class="d-stage">
+              <svg class="scene" viewBox="0 0 640 360" preserveAspectRatio="xMidYMid slice">
+                <rect width="640" height="360" fill="#1a2f78"/>
+                <g fill="#ffffff" opacity="0.55"><circle cx="70" cy="52" r="1.6"/><circle cx="160" cy="98" r="1.2"/><circle cx="238" cy="40" r="1.6"/><circle cx="318" cy="84" r="1.1"/><circle cx="560" cy="44" r="1.4"/><circle cx="606" cy="120" r="1.1"/><circle cx="388" cy="30" r="1.2"/></g>
+                <g class="moon"><circle cx="470" cy="104" r="30" fill="#ffc94a"/><circle cx="458" cy="96" r="5" fill="#e9b53e"/><circle cx="480" cy="116" r="3.5" fill="#e9b53e"/></g>
+                <path d="M0 238 L80 182 L150 214 L236 150 L320 206 L404 160 L500 214 L580 172 L640 200 V360 H0Z" fill="#152663"/>
+                <path d="M0 274 C90 240 170 262 250 246 C340 228 430 262 520 244 C570 234 610 240 640 246 V360 H0Z" fill="#0f1b47"/>
+                <rect y="292" width="640" height="68" fill="#0d0d0f"/>
+                <g fill="#2e2e33"><rect x="10" y="324" width="44" height="4" rx="2"/><rect x="110" y="324" width="44" height="4" rx="2"/><rect x="210" y="324" width="44" height="4" rx="2"/><rect x="310" y="324" width="44" height="4" rx="2"/><rect x="410" y="324" width="44" height="4" rx="2"/><rect x="510" y="324" width="44" height="4" rx="2"/><rect x="610" y="324" width="44" height="4" rx="2"/></g>
+                <g class="car"><rect x="-6" y="298" width="64" height="20" rx="7" fill="#ffffff"/><rect x="8" y="286" width="34" height="16" rx="6" fill="#ffffff"/><rect x="13" y="289" width="11" height="9" rx="2" fill="#1a2f78"/><rect x="27" y="289" width="11" height="9" rx="2" fill="#1a2f78"/><rect x="-6" y="304" width="5" height="6" rx="1.5" fill="#e5484d"/><circle cx="10" cy="319" r="6" fill="#0d0d0f"/><circle cx="44" cy="319" r="6" fill="#0d0d0f"/></g>
+                <path class="scribble" pathLength="1" d="M508 66 C490 46 444 48 430 74 C414 102 434 140 470 141 C506 142 524 114 519 90 C515 72 500 60 484 57"/>
+              </svg>
+            </div>
+            <div class="d-transport">
+              <span class="d-play">
+                <svg class="i-play" viewBox="0 0 16 16" fill="currentColor"><path d="M5.2 3.4v9.2a.6.6 0 0 0 .92.5l7.1-4.6a.6.6 0 0 0 0-1L6.12 2.9a.6.6 0 0 0-.92.5z"/></svg>
+                <svg class="i-pause" viewBox="0 0 16 16" fill="currentColor"><rect x="4" y="3" width="3" height="10" rx="1"/><rect x="9" y="3" width="3" height="10" rx="1"/></svg>
+              </span>
+              <span class="d-tc">00:00:03:05</span>
+              <div class="d-line">
+                <div class="d-track"><div class="d-fill"></div></div>
+                <span class="d-mk m1">S</span>
+                <span class="d-mk m2">A</span>
+                <div class="d-headbox"><span class="d-head"></span></div>
+              </div>
+            </div>
+          </div>
+          <div class="d-side">
+            <div class="d-tabs"><span>All <b class="d-count">0</b></span><span>Open <b class="d-count">0</b></span></div>
+            <div class="d-list">
+              <article class="d-c c1">
+                <header><span class="av a1">S</span><span class="who">Sam</span><span class="n">#1</span></header>
+                <div class="tc">00:00:06:20<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m10.5 2.5 3 3L6 13H3v-3z"/></svg></div>
+                <p>Moon a touch bigger here?</p>
+              </article>
+              <article class="d-c c2">
+                <header><span class="av a2">A</span><span class="who">Ana</span><span class="n">#2</span><span class="d-live">Live</span></header>
+                <div class="tc">00:00:11:15</div>
+                <p>Hold this shot a beat longer?</p>
+              </article>
+            </div>
+            <div class="d-compose">
+              <div class="d-input"><span class="ph">Leave a note at this frame…</span><span class="d-typed"></span><span class="d-caret"></span></div>
+              <div class="d-row"><span class="d-chip d-tc2">00:00:03:05</span><span class="d-send">Send</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+<div class="hero-foot"><p class="hero-tab">Only the Drive files you choose. Nothing else.</p></div>
+
+<main>
+  <section class="wrap section" id="features">
+    <div class="sec-head reveal">
+      <p class="kicker">What it does</p>
+      <h2>Made for the back and forth of an edit</h2>
+      <p>The notes editors and clients actually trade when a cut goes out, kept on the frames they’re about.</p>
+    </div>
+    <ul class="feats">
+      <li class="feat reveal">
+        <div class="viz" aria-hidden="true">
+          <div class="tc-big"><span class="dim">00:00:06:</span><span class="roll"><span><i>18</i><i>19</i><i>20</i></span></span></div>
+          <div class="keys-mini"><kbd>←</kbd><kbd class="k-step">→</kbd></div>
+        </div>
+        <h3>Notes on the exact frame</h3>
+        <p>Every note keeps its timecode. Click it and the video jumps back to that frame.</p>
+      </li>
+      <li class="feat reveal">
+        <div class="viz" aria-hidden="true">
+          <div class="mini">
+            <svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice"><rect width="320" height="180" fill="#1a2f78"/><circle cx="214" cy="62" r="20" fill="#ffc94a"/><path d="M0 120 L56 88 L110 110 L170 76 L232 108 L290 84 L320 98 V180 H0Z" fill="#152663"/><rect y="146" width="320" height="34" fill="#0d0d0f"/><path class="scr" pathLength="1" d="M242 40 C230 26 196 28 188 48 C180 70 194 92 216 92 C240 92 250 74 246 58 C243 46 232 38 222 36"/></svg>
+          </div>
+          <span class="bubble">Bigger?</span>
+        </div>
+        <h3>Draw on the picture</h3>
+        <p>Press D and circle what you mean. The drawing stays with the note.</p>
+      </li>
+      <li class="feat reveal">
+        <div class="viz" aria-hidden="true">
+          <div class="rail"><span class="tr"></span><span class="rg"></span><span class="bx a"><span class="bk a"></span></span><span class="bx b"><span class="bk b"></span></span></div>
+          <div class="keys-mini"><kbd class="k-i">I</kbd><kbd class="k-o">O</kbd></div>
+        </div>
+        <h3>Mark a whole range</h3>
+        <p>Press I and O to put a note on a stretch of the cut, not just a moment.</p>
+      </li>
+      <li class="feat reveal">
+        <div class="viz" aria-hidden="true">
+          <div class="cmp">
+            <svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice"><rect width="320" height="180" fill="#1a2f78"/><circle cx="214" cy="62" r="12" fill="#ffc94a"/><path d="M0 120 L56 88 L110 110 L170 76 L232 108 L290 84 L320 98 V180 H0Z" fill="#152663"/><rect y="146" width="320" height="34" fill="#0d0d0f"/></svg>
+            <div class="cmp-mask"><div class="cmp-in"><svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice"><rect width="320" height="180" fill="#18348f"/><circle cx="214" cy="62" r="22" fill="#ffc94a"/><path d="M0 120 L56 88 L110 110 L170 76 L232 108 L290 84 L320 98 V180 H0Z" fill="#132257"/><rect y="146" width="320" height="34" fill="#0d0d0f"/></svg></div><span class="cmp-line"></span></div>
+            <span class="tag l">V2</span><span class="tag r">V3</span>
+          </div>
+        </div>
+        <h3>Versions side by side</h3>
+        <p>Upload the next cut as a new version and compare it with the last one.</p>
+      </li>
+      <li class="feat reveal">
+        <div class="viz" aria-hidden="true">
+          <div class="pills"><span class="pl p1">In progress</span><span class="pl p2"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-6.5"/></svg>Approved</span></div>
+          <svg class="cursor" viewBox="0 0 24 24" fill="currentColor" stroke="#0b0b0d" stroke-width="1.4" stroke-linejoin="round"><path d="M5 3l14 7.6-6.2 1.6L10 18.6z"/></svg>
+        </div>
+        <h3>Approve, or ask for changes</h3>
+        <p>In progress, needs review, changes requested, approved: everyone sees where the cut stands.</p>
+      </li>
+      <li class="feat reveal">
+        <div class="viz" aria-hidden="true">
+          <div class="files">
+            <div class="file"><b>XML</b><span>Premiere Pro</span></div>
+            <div class="file"><b>EDL</b><span>DaVinci Resolve</span></div>
+            <div class="file"><b>CSV</b><span>Spreadsheet</span></div>
+            <div class="file"><b>PDF</b><span>Printable notes</span></div>
+          </div>
+        </div>
+        <h3>Notes your editor can import</h3>
+        <p>Export them as markers for Premiere Pro or DaVinci Resolve, a spreadsheet or a PDF.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="wrap section">
+    <div class="sec-head reveal">
+      <p class="kicker">How it works</p>
+      <h2>From a Drive video to notes in a minute</h2>
+    </div>
+    <ol class="steps reveal">
+      <li><span class="n">1</span><h3>Sign in with Google</h3><p>Use the account that has the videos, or the one they were shared with. No new password.</p></li>
+      <li><span class="n">2</span><h3>Choose a video</h3><p>Pick it in Google’s own file picker. ReviewDrop opens only the files you choose.</p></li>
+      <li><span class="n">3</span><h3>Pause and write</h3><p>Notes land on the frame. Share the review link and it opens right there for whoever has the file.</p></li>
+    </ol>
+  </section>
+
+  <section class="wrap section keys">
+    <div class="sec-head reveal">
+      <p class="kicker">Keyboard first</p>
+      <h2>Your hands stay on the keys</h2>
+      <p>Play, shuttle, step a frame at a time, mark in and out, draw. The shortcuts editors already know.</p>
+    </div>
+    <div class="keyboard reveal" role="list" aria-label="Keyboard shortcuts">
+      <div class="kg" role="listitem"><kbd class="wide">Space</kbd><span>Play or pause</span></div>
+      <div class="kg" role="listitem"><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd><span>Shuttle</span></div>
+      <div class="kg" role="listitem"><kbd>←</kbd><kbd>→</kbd><span>One frame</span></div>
+      <div class="kg" role="listitem"><kbd>I</kbd><kbd>O</kbd><span>In and out</span></div>
+      <div class="kg" role="listitem"><kbd>D</kbd><span>Draw</span></div>
+    </div>
+  </section>
+
+  <section class="wrap section">
+    <div class="privacy reveal">
+      <span class="ic" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8 2.8 3.9v3.6c0 3.2 2.2 5.6 5.2 6.7 3-1.1 5.2-3.5 5.2-6.7V3.9z"/><path d="m5.8 8 1.6 1.6 3-3.2"/></svg></span>
+      <div>
+        <h2>Your videos stay in your Drive</h2>
+        <p>ReviewDrop plays the files you choose straight from Google Drive in your browser. They never pass through a ReviewDrop server, and it can’t see anything else in your Drive. Notes sync through ReviewDrop’s live database, so everyone on the file sees them.</p>
+        <a href="privacy.html">Read the privacy policy</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="end on-block">
+    <div class="wrap">
+      <div class="reveal">
+        <h2>Pause. Note. Approve.</h2>
+        <p>Your next review starts with a video that’s already in your Drive.</p>
+      </div>
+      <a class="cta reveal" style="--d: 120ms" href="app/">Open ReviewDrop <svg class="arrow" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
+    </div>
+  </section>
+</main>
+
+<footer class="foot on-block">
+  <div class="wrap">
+    <span class="end-rule" aria-hidden="true"></span>
+    <a class="brand" href="./"><span class="mark"><svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5.2 3.4v9.2a.6.6 0 0 0 .92.5l7.1-4.6a.6.6 0 0 0 0-1L6.12 2.9a.6.6 0 0 0-.92.5z"/></svg></span>ReviewDrop</a>
+    <nav aria-label="Footer"><a href="app/">Open ReviewDrop</a><a href="support.html">Support</a><a href="privacy.html">Privacy</a></nav>
+    <p class="fine">© 2026 ReviewDrop. Google Drive is a trademark of Google LLC; ReviewDrop isn’t made by Google.</p>
+  </div>
+</footer>
+
+<script>
+(() => {
+  'use strict';
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ---------- things come in as the page reaches them, once
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      e.target.classList.add('in');
+      if (e.target.classList.contains('feat')) e.target.classList.add('run');
+      io.unobserve(e.target);
+    }
+  }, { rootMargin: '0px 0px -8% 0px', threshold: 0.2 });
+  document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+  // the keys press one after another
+  document.querySelectorAll('.keyboard kbd').forEach((k, i) => k.style.setProperty('--kd', `${300 + i * 110}ms`));
+  // a card's little picture plays again when the pointer comes back to it
+  if (!reduce) {
+    for (const f of document.querySelectorAll('.feat')) {
+      f.addEventListener('pointerenter', (e) => {
+        if (e.pointerType !== 'mouse' || !f.classList.contains('in')) return;
+        f.classList.remove('run');
+        void f.offsetWidth;
+        f.classList.add('run');
+      });
+    }
+  }
+
+  // ---------- the price line, from the same pricing.json the app reads
+  fetch('pricing.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((p) => {
+    const open = (p?.plans || []).filter((x) => /^https:\/\/(test\.)?checkout\.dodopayments\.com\/buy\/pdt_/.test(x?.checkout || ''));
+    if (!open.length) return;
+    const days = Number.isInteger(p.trialDays) && p.trialDays > 0 ? p.trialDays : 7;
+    const m = open.find((x) => x.id === 'monthly') || open[0];
+    document.getElementById('price-line').textContent = `Free for ${days} days, then ${m.price} a ${m.per}. Sign in with your Google account.`;
+  }).catch(() => {});
+
+  // ---------- the app at work: one loop of a review, beat by beat
+  const demo = document.getElementById('demo');
+  if (!demo) return;
+  const tcs = [demo.querySelector('.d-tc'), demo.querySelector('.d-tc2')];
+  const typed = demo.querySelector('.d-typed');
+  const counts = demo.querySelectorAll('.d-count');
+  const NOTE = 'Moon a touch bigger here?';
+  const FPS = 25;
+  const FRAMES = 20 * FPS; // a 20-second clip
+  const P0 = 0.16, P1 = 0.34, P2 = 0.62; // where the playhead starts, stops for the note, ends
+  const LOOP = 13.4;
+  const two = (n) => String(n).padStart(2, '0');
+  const tc = (f) => `00:00:${two(Math.floor(f / FPS))}:${two(f % FPS)}`;
+  const ease = (x) => 1 - Math.pow(1 - x, 3);
+
+  function at(t) {
+    const s = { playing: false };
+    if (t < 2.6) Object.assign(s, { p: P0 + (P1 - P0) * (t / 2.6), playing: true });
+    else if (t < 9.4) s.p = P1;
+    else if (t < 12.0) Object.assign(s, { p: P1 + (P2 - P1) * ((t - 9.4) / 2.6), playing: true });
+    else if (t < 12.6) s.p = P2;
+    else s.p = P2 + (P0 - P2) * ease(Math.min(1, (t - 12.6) / 0.6)); // rewind for the next round
+    s.focus = t >= 2.8 && t < 4.45;
+    s.chars = t >= 3.0 && t < 4.4 ? Math.min(NOTE.length, Math.floor((t - 3.0) / 0.045)) : 0;
+    s.press = t >= 4.3 && t < 4.45;
+    s.sent = t >= 4.4 && t < 12.6;
+    s.drawn = t >= 5.0 && t < 9.4;
+    s.live = t >= 6.9 && t < 12.6;
+    s.approved = t >= 8.3 && t < 12.6;
+    s.reset = t >= 12.6;
+    return s;
+  }
+  const last = {};
+  function render(s) {
+    demo.style.setProperty('--p', s.p.toFixed(4));
+    const f = Math.round(s.p * FRAMES);
+    if (f !== last.f) {
+      last.f = f;
+      for (const el of tcs) el.textContent = tc(f);
+    }
+    if (s.chars !== last.chars) {
+      last.chars = s.chars;
+      typed.textContent = NOTE.slice(0, s.chars);
+    }
+    const n = (s.sent ? 1 : 0) + (s.live ? 1 : 0);
+    if (n !== last.n) {
+      last.n = n;
+      counts.forEach((c) => (c.textContent = String(n)));
+    }
+    for (const k of ['playing', 'focus', 'press', 'sent', 'drawn', 'live', 'approved', 'reset']) demo.classList.toggle(k, !!s[k]);
+  }
+
+  if (reduce) {
+    // no motion: the review as it stands once the notes are in
+    render({ p: P1, playing: false, chars: 0, sent: true, drawn: true, live: true, approved: true });
+    return;
+  }
+  let start = null;
+  let elapsed = 0;
+  let raf = 0;
+  function frame(now) {
+    if (start == null) start = now - elapsed * 1000;
+    elapsed = ((now - start) / 1000) % LOOP;
+    render(at(elapsed));
+    raf = requestAnimationFrame(frame);
+  }
+  function play() {
+    if (raf) return;
+    start = null;
+    raf = requestAnimationFrame(frame);
+  }
+  function stop() {
+    cancelAnimationFrame(raf);
+    raf = 0;
+  }
+  render(at(0));
+  // only while it is on screen
+  new IntersectionObserver(([e]) => (e.isIntersecting ? play() : stop()), { threshold: 0.15 }).observe(demo);
+})();
+</script>
 </body>
 </html>

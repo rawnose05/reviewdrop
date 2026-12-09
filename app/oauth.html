@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Signing in · ReviewDrop</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #131315; color: #d2d2d7; }
+  body { display: grid; place-items: center; font: 15px/1.5 'Segoe UI', system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
+  p { margin: 0; padding: 24px; text-align: center; text-wrap: balance; }
+</style>
+</head>
+<body>
+<p id="msg">Signing you in…</p>
+<script>
+(() => {
+  'use strict';
+  // Google sends people back here from its sign-in window (or the hidden frame of a
+  // silent renewal), with the answer after the #. That goes to the ReviewDrop page that
+  // asked, on this site only, and the address forgets it at once.
+  const url = location.href;
+  history.replaceState(null, '', location.pathname);
+  const msg = { t: 'oauth', url };
+  try { new BroadcastChannel('rd-oauth').postMessage(msg); } catch (e) {}
+  try { if (window.opener && window.opener !== window) window.opener.postMessage(msg, location.origin); } catch (e) {}
+  try { if (window.parent !== window) window.parent.postMessage(msg, location.origin); } catch (e) {}
+  if (window.parent === window) {
+    setTimeout(() => window.close(), 80);
+    // a window the browser won't let this page close
+    setTimeout(() => { document.getElementById('msg').textContent = 'Done. You can close this window.'; }, 1200);
+  }
+})();
+</script>
+</body>
+</html>
