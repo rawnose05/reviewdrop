@@ -138,8 +138,9 @@
         el('div', { class: 'actions' },
           STORE_URL ? el('a', { class: 'btn primary', href: STORE_URL, target: '_blank', rel: 'noopener noreferrer' }, 'Add ReviewDrop to Chrome') : null,
           driveLink('Open in Google Drive instead')),
-        el('p', { class: 'note' }, 'Added it? Come back to this tab and the file opens by itself, or ',
-          el('button', { class: 'linkish', type: 'button', onclick: () => location.reload() }, 'check again'), '.')];
+        el('p', { class: 'note' }, 'Added it? The file opens here by itself in a moment, or ',
+          el('button', { class: 'linkish', type: 'button', onclick: () => location.reload() }, 'check again'),
+          '. Already have ReviewDrop? Open the file in Google Drive, then click the ReviewDrop icon.')];
     }
     card.replaceChildren(...kids.filter(Boolean));
   }
@@ -162,9 +163,9 @@
       }
     });
   }
-  async function find() {
+  async function find(ms = 4000) {
     for (const x of IDS) {
-      const r = await ask(x, { type: 'rd:hello' }, 4000);
+      const r = await ask(x, { type: 'rd:hello' }, ms);
       if (r && r.app === 'ReviewDrop') return x;
     }
     return null;
@@ -181,18 +182,52 @@
     if (!desktopChromium) return show('unsupported');
     show('checking');
     found = await find();
-    if (!found) return show('missing');
+    if (!found) {
+      show('missing');
+      since = Date.now();
+      timer = setTimeout(look, 1500);
+      return;
+    }
     show('opening');
     open();
   }
 
-  // back from the store after adding ReviewDrop: look again (a page only sees an
-  // extension added after it loaded once it reloads)
+  // ReviewDrop added while this page is open, the usual order for someone sent a link.
+  // Chrome and Brave let a page that is already open reach an extension added after it
+  // loaded, so keep asking while the page shows (every 1.5 s for 3 minutes, then every
+  // 5 s); when ReviewDrop answers, the file opens here as on a fresh visit.
+  let timer = 0;
+  let since = 0;
+  let busy = false;
+  async function look() {
+    clearTimeout(timer);
+    timer = 0;
+    if (state !== 'missing' || busy || document.visibilityState !== 'visible') return;
+    busy = true;
+    const x = await find(1500);
+    busy = false;
+    if (state !== 'missing') return;
+    if (x) {
+      found = x;
+      show('opening');
+      return open();
+    }
+    if (!timer) timer = setTimeout(look, Date.now() - since < 180000 ? 1500 : 5000);
+  }
+  // back on this tab or window: look at once. A browser that shows an extension only to
+  // pages loaded after it was added needs a reload for that.
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') hiddenAt = Date.now();
-    else if (state === 'missing' && hiddenAt && Date.now() - hiddenAt > 1500) location.reload();
+    if (document.visibilityState === 'hidden') {
+      hiddenAt = Date.now();
+      return;
+    }
+    if (state !== 'missing') return;
+    const rt = window.chrome && window.chrome.runtime;
+    if ((!rt || typeof rt.sendMessage !== 'function') && hiddenAt && Date.now() - hiddenAt > 1500) return location.reload();
+    look();
   });
+  window.addEventListener('focus', () => look());
   window.addEventListener('hashchange', () => location.reload());
   start();
 })();
