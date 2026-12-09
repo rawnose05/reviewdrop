@@ -21,7 +21,7 @@
 </head>
 <body>
 <h1>ReviewDrop privacy policy</h1>
-<p class="date">Effective 9 December 2026</p>
+<p class="date">Effective 10 December 2026</p>
 
 <p>ReviewDrop is a browser extension for reviewing videos, images and audio stored in Google Drive. This policy explains what it reads, where that goes and how to remove it. The short version: ReviewDrop opens only the Drive files you choose for it, unless you allow it your whole Drive. Your notes sync live between the people reviewing a file through a Google Firebase database in ReviewDrop’s own Google project. It checks a license key with Dodo Payments, and keeps everything else in your browser.</p>
 
@@ -45,7 +45,7 @@
   <li><strong>The live notes’ sign-in list</strong>: Firebase Authentication keeps a list of the Google accounts that used live notes, with the email address, name, profile picture, Google account ID and when they first and last signed in. It is used only to let you in to the live notes.</li>
   <li><strong>In your browser</strong>: your settings, your name and email, the files you sent for review, recent activity, starred folders, notes on local files, notes written while the live notes couldn’t be reached (until they go live), and the live notes’ sign-in, which renews itself every hour. With smooth playback on, a video of up to 1 GB is copied into the browser while it is open, and the copy is removed when you close it. The Google access token is kept only for the current browser session.</li>
   <li><strong>In your Google Drive</strong>: a review status set with ReviewDrop is kept as a property of the file, and replies you write to Drive comments are posted to Drive. They follow Google Drive’s own sharing rules.</li>
-  <li><strong>Your plan</strong>: the date your free trial started and, once you buy ReviewDrop, your license key, both in your browser (see below).</li>
+  <li><strong>Your plan</strong>: the date your free trial started and, once you subscribe, your license key and which plan it is for, all in your browser (see below).</li>
   <li><strong>Nothing else</strong>: ReviewDrop uses no analytics, tracking or advertising services.</li>
 </ul>
 
@@ -58,13 +58,13 @@
 <h2>Review links</h2>
 <p>A ReviewDrop review link opens a page on this site that passes the file’s ID to ReviewDrop on your computer, which then opens the file with your own Google sign-in. The ID and the file name sit in the part of the address after “#”, which browsers never send to this site. The page has no analytics and keeps nothing. A review link opens only for people the Drive file is shared with.</p>
 
-<h2>Purchases and license</h2>
-<p>ReviewDrop is free for 7 days, then a one-time purchase unlocks it. You buy it on the checkout page of Dodo Payments, which sells ReviewDrop as the merchant of record: your name, email and card details go to Dodo Payments under <a href="https://dodopayments.com/privacy-policy">its privacy policy</a>. ReviewDrop never sees your card.</p>
+<h2>Subscriptions and license</h2>
+<p>ReviewDrop is free for 7 days, then a subscription unlocks it: monthly or yearly, renewing until you cancel. You subscribe on the checkout page of Dodo Payments, which sells ReviewDrop as the merchant of record: your name, email and card details go to Dodo Payments under <a href="https://dodopayments.com/privacy-policy">its privacy policy</a>. ReviewDrop never sees your card. You cancel or change the subscription with Dodo Payments: “Manage subscription” in ReviewDrop opens Dodo’s customer portal, where you sign in with your email, or use the link in your receipt email.</p>
 <ul>
   <li><strong>License key</strong>: after you pay, Dodo Payments sends you to the page reviewdrop/paid/ on this site with your license key and email in the address. The page hands only the key to ReviewDrop on your computer, clears both from the address and keeps nothing. GitHub, which hosts this site, may keep ordinary server logs of page visits.</li>
-  <li><strong>License checks</strong>: ReviewDrop sends the key to the Dodo Payments license service to activate it on your browser, once a day to check it is still valid, and when you remove it from a browser. The activation is labelled with the ReviewDrop version and your operating system (for example “ReviewDrop 1.3.0 · Windows”), nothing about you.</li>
+  <li><strong>License checks</strong>: ReviewDrop sends the key to the Dodo Payments license service to activate it on your browser, once a day to check it is still valid (every 6 hours while it is turned off, so a resumed subscription unlocks again), and when you remove it from a browser. The activation is labelled with the ReviewDrop version and your operating system (for example “ReviewDrop 1.4.0 · Windows”), nothing about you.</li>
   <li><strong>In your browser</strong>: the license key, the date your free trial started (also in Chrome’s sync storage if you use Chrome sync, so the trial doesn’t start over on another computer) and the current price list.</li>
-  <li><strong>Price list</strong>: every few hours ReviewDrop reads the file pricing.json from this site. Nothing is sent with that request.</li>
+  <li><strong>Price list</strong>: every few hours ReviewDrop reads the file pricing.json from this site, with the plans and their prices. Nothing is sent with that request.</li>
 </ul>
 
 <h2>Google API Services</h2>

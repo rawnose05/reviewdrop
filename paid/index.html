@@ -97,7 +97,7 @@
   }
   const pasteSteps = () => el('ol', { class: 'steps' },
     el('li', {}, 'Open ReviewDrop and click your account picture.'),
-    el('li', {}, 'Choose Plan and license, then Enter key.'),
+    el('li', {}, 'Choose Plan and license, then Enter license key.'),
     el('li', {}, 'Paste the key and click Unlock.'));
   const spinner = (text) => el('p', { class: 'status' }, el('span', { class: 'spin', 'aria-hidden': 'true' }), text);
 
@@ -106,16 +106,16 @@
     if (state === 'failed') {
       kids = [el('h1', {}, 'The payment didn’t go through'),
         el('p', {}, `Dodo Payments says the payment is “${status}”, so ReviewDrop isn’t unlocked yet.`),
-        el('p', {}, 'To try again, open ReviewDrop, click your account picture, choose Plan and license, then Buy.')];
+        el('p', {}, 'To try again, open ReviewDrop, click your account picture, choose Plan and license, then Subscribe.')];
     } else if (state === 'nokey') {
-      kids = [el('h1', {}, 'Thanks for buying ReviewDrop'),
+      kids = [el('h1', {}, 'Thanks for subscribing'),
         el('p', {}, 'Your license key is on its way by email from Dodo Payments. When it arrives:'),
         pasteSteps()];
     } else if (state === 'checking') {
-      kids = [el('h1', {}, 'Thanks for buying ReviewDrop'), spinner('Unlocking ReviewDrop in this browser…')];
+      kids = [el('h1', {}, 'Thanks for subscribing'), spinner('Unlocking ReviewDrop in this browser…')];
     } else if (state === 'done') {
       kids = [el('h1', {}, 'ReviewDrop is unlocked'),
-        el('p', {}, 'Thank you for buying ReviewDrop. It’s unlocked in this browser for good. The key is in your email too, for another computer.'),
+        el('p', {}, 'Thank you for subscribing. ReviewDrop is unlocked in this browser for as long as your plan runs. The key is in your email too, for another computer.'),
         el('div', { class: 'actions' }, el('button', { class: 'btn primary', type: 'button', onclick: openApp }, 'Open ReviewDrop'))];
     } else if (state === 'panel') {
       kids = [el('h1', {}, 'ReviewDrop is unlocked'),
@@ -127,7 +127,7 @@
         el('div', { class: 'actions' }, el('button', { class: 'btn primary', type: 'button', onclick: unlock }, 'Try again'))];
     } else {
       // missing: ReviewDrop isn't in this browser (or this isn't a computer)
-      kids = [el('h1', {}, 'Thanks for buying ReviewDrop'),
+      kids = [el('h1', {}, 'Thanks for subscribing'),
         el('p', {}, desktopChromium
           ? 'This is your license key. Add ReviewDrop to this browser, then:'
           : 'This is your license key. On your computer, in Chrome or Brave with ReviewDrop:'),

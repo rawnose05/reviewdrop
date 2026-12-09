@@ -1,6 +1,9 @@
 {
-  "price": "$29",
-  "checkout": "",
+  "plans": [
+    { "id": "monthly", "price": "$6.99", "per": "month", "checkout": "" },
+    { "id": "yearly", "price": "$60", "per": "year", "checkout": "" }
+  ],
+  "portal": "",
   "trialDays": 7,
   "freeReviewers": true
 }
