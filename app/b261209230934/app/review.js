@@ -155,7 +155,11 @@ export class ReviewView {
 
     this.paneA = h('div', { class: 'pane' });
     this.paneB = h('div', { class: 'pane hidden' });
-    this.stage = h('div', { class: 'stage' }, this.paneA, this.paneB);
+    // the play / pause sign a click on the picture shows for a moment
+    this.bezelEl = h('div', { class: 'bezel', 'aria-hidden': 'true' });
+    this.stage = h('div', { class: 'stage' }, this.paneA, this.paneB, this.bezelEl);
+    this.listen(this.stage, 'pointerdown', (e) => (this.pressAt = { x: e.clientX, y: e.clientY }));
+    this.listen(this.stage, 'click', (e) => this.onStageClick(e));
     this.msg = h('div', { class: 'stage-msg' }, h('div', { class: 'box' }, h('div', { class: 'spinner' })));
     this.paneA.append(this.msg);
     this.timelineSlot = h('div');
@@ -2294,6 +2298,28 @@ export class ReviewView {
     ctx.drawImage(src, 0, 0, W, H);
     if (drawing) renderDrawing(ctx, drawing, { x: 0, y: 0, w: W, h: H }, { scale: 1 });
     return c.toDataURL('image/jpeg', 0.82);
+  }
+
+  // A click on the picture plays or pauses it, as in any video player. Not while drawing
+  // (that click draws), not on a button or a message over the picture, and not when the
+  // pointer moved between press and release (a drag that happens to end on the picture).
+  onStageClick(e) {
+    const p = this.player;
+    if (!p?.video || this.draw?.on || this.asking || e.button !== 0) return;
+    if (e.target.closest?.('button, a, input, textarea, select, .drawbar, .stage-msg .box')) return;
+    const at = this.pressAt;
+    if (at && Math.hypot(e.clientX - at.x, e.clientY - at.y) > 6) return;
+    const willPlay = p.paused;
+    p.toggle();
+    this.showBezel(willPlay ? 'play' : 'pause');
+  }
+  showBezel(name) {
+    const b = this.bezelEl;
+    if (!b) return;
+    b.replaceChildren(icon(name, 26));
+    b.classList.remove('show');
+    void b.offsetWidth; // a quick second click starts the sign over
+    b.classList.add('show');
   }
 
   // ------------------------------------------------------------------ keys
