@@ -21,14 +21,16 @@
 </head>
 <body>
 <h1>ReviewDrop privacy policy</h1>
-<p class="date">Effective 6 December 2026</p>
+<p class="date">Effective 9 December 2026</p>
 
-<p>ReviewDrop is a browser extension for reviewing videos, images and audio stored in Google Drive. This policy explains what it reads, where that goes and how to remove it. The short version: ReviewDrop opens only the Drive files you choose for it. Your notes sync live between the people reviewing a file through a Google Firebase database in ReviewDrop’s own Google project. It checks a license key with Dodo Payments, and keeps everything else in your browser.</p>
+<p>ReviewDrop is a browser extension for reviewing videos, images and audio stored in Google Drive. This policy explains what it reads, where that goes and how to remove it. The short version: ReviewDrop opens only the Drive files you choose for it, unless you allow it your whole Drive. Your notes sync live between the people reviewing a file through a Google Firebase database in ReviewDrop’s own Google project. It checks a license key with Dodo Payments, and keeps everything else in your browser.</p>
 
 <h2>What ReviewDrop reads</h2>
 <ul>
   <li><strong>Your Google account basics</strong>: your name, email address and profile picture, to show who is signed in and to sign your notes.</li>
-  <li><strong>The Google Drive files you choose</strong>: ReviewDrop asks Google only for the files you pick for it in Google’s file picker, or upload with it (Google’s “drive.file” permission). It can’t see the rest of your Drive. For those files it reads their names, thumbnails, versions and sharing settings, and the video, image or audio itself, which streams from Google Drive to your browser.</li>
+  <li><strong>The Google Drive files you choose</strong>: ReviewDrop asks Google only for the files you pick for it in Google’s file picker, or upload with it (Google’s “drive.file” permission). It can’t see the rest of your Drive unless you allow the permission below.</li>
+  <li><strong>Your whole Drive, only if you allow it</strong>: if you choose “Show my whole Drive”, ReviewDrop asks Google for its “drive” permission, so it can list all your folders and files the way Google Drive does. It uses this only to show your Drive in ReviewDrop and to open the files you review; nothing from it leaves your browser except the review features described here. Signing out of ReviewDrop takes the permission back, and so does removing ReviewDrop under “Third-party apps and services” in your Google Account.</li>
+  <li><strong>What ReviewDrop reads from your files</strong>: for the files it can open, it reads their names, thumbnails, versions and sharing settings, and the video, image or audio itself, which streams from Google Drive to your browser.</li>
   <li><strong>Notes and comments</strong>: the notes you and the other reviewers write on a file in ReviewDrop, and the Google Drive comments already on the files you open, which ReviewDrop shows beside the notes.</li>
   <li><strong>The address of your Google Drive tab</strong>: so the side panel can open the file or folder you are looking at in Drive. ReviewDrop does not read other websites or your browsing history.</li>
   <li><strong>Google sign-in tokens</strong>: when you choose “Continue with Google”, Google gives the extension an access token, so it can call the Google Drive API for you, and an ID token, which tells ReviewDrop’s live notes which Google account is signing in. ReviewDrop never sees your Google password.</li>
