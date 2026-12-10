@@ -7,7 +7,7 @@
 // the corner shape is ReviewDrop's own: a drip with a falling drop.
 import { h, btn, icon, dialog, toast, confirmDialog } from './ui.js';
 import { brandMark, accountButton } from './home.js';
-import { checkoutUrl, activateKey, removeLicense, recheckLicense, openPlans, perMonth, yearlySaving } from '../lib/license.js';
+import { checkoutUrl, activateKey, removeLicense, recheckLicense, refreshPricing, openPlans, perMonth, yearlySaving } from '../lib/license.js';
 import { SITE } from '../lib/config.js';
 
 const PRIVACY = `${SITE}privacy`;
@@ -72,7 +72,8 @@ async function buy(planId, st) {
   await chrome.tabs.create({ url });
   const promo = promoFor(st?.pricing, planId);
   const code = promo ? ` Enter ${promo.code} there under “Have a discount code?”.` : '';
-  const done = st && trialToStart(st) ? 'ReviewDrop unlocks by itself as soon as your trial starts.' : 'ReviewDrop unlocks by itself once you’ve paid.';
+  // (with a trial used up before, checkout takes the first payment at once)
+  const done = st && trialToStart(st) ? 'ReviewDrop unlocks by itself as soon as checkout is done.' : 'ReviewDrop unlocks by itself once you’ve paid.';
   const t = toast(`Checkout is open in a new tab.${code} ${done}`, { kind: 'ok', timeout: promo ? 10000 : 7000 });
   t?.classList.add('checkout-toast'); // goes as soon as ReviewDrop unlocks (main.js)
 }
@@ -174,7 +175,7 @@ function noteCard(st, { file } = {}) {
   } else if (st.state === 'off') {
     ic = 'bolt';
     title = 'Free for now';
-    text = `All of ReviewDrop is free until plans open. Your ${st.trialDays} free days start then, no card needed.`;
+    text = p.trialAtCheckout ? 'All of ReviewDrop is free until plans open.' : `All of ReviewDrop is free until plans open. Your ${st.trialDays} free days start then, no card needed.`;
   } else if (st.state === 'expired') {
     ic = 'lock';
     title = `Your ${freeWhat(st)} is over`;
@@ -183,7 +184,9 @@ function noteCard(st, { file } = {}) {
     // the trial is Dodo's: it starts at checkout, with a card, and bills when it ends
     ic = 'bell';
     title = 'A stress-free trial';
-    text = `${file?.name ? `“${file.name}” is yours: start your trial to review it. ` : ''}${st.trialDays} days free. Nothing is charged before ${trialEnd(st)}, and you can cancel anytime until then.${p.freeReviewers ? ' Files people send you stay free.' : ''}`;
+    // Dodo gives each person one trial per plan ("Prevent trial misuse"): someone who had
+    // one pays at checkout
+    text = `${file?.name ? `“${file.name}” is yours: start your trial to review it. ` : ''}${st.trialDays} days free, one trial per person. Nothing is charged before ${trialEnd(st)}, and you can cancel anytime until then.${p.freeReviewers ? ' Files people send you stay free.' : ''}`;
   } else {
     ic = 'bell';
     title = 'A stress-free trial';
@@ -262,7 +265,7 @@ export function planCard(app, st, { where = 'dialog', close, file } = {}) {
       terms.textContent = soon
         ? 'Plans renew automatically until you cancel. Cancel anytime.'
         : trial
-          ? `${st.trialDays} days free, then ${c.price} ${each(c.per)}, renewing until you cancel. Checkout asks for a card; cancel before ${trialEnd(st)} and you aren’t charged. Secure checkout by Dodo Payments; your key also comes by email.`
+          ? `${st.trialDays} days free, then ${c.price} ${each(c.per)}, renewing until you cancel. Checkout asks for a card; cancel before ${trialEnd(st)} and you aren’t charged. One free trial per person: if you’ve had one, you pay at checkout. Secure checkout by Dodo Payments; your key also comes by email.`
           : `Your plan renews automatically every ${c.per} until you cancel. Cancel anytime. Secure checkout by Dodo Payments; your key also comes by email.`;
     };
     const terms = h('p', { class: 'pw-terms' });
@@ -291,10 +294,16 @@ export function planCard(app, st, { where = 'dialog', close, file } = {}) {
   return h('div', { class: `pw pw-${where}` }, parts);
 }
 
-// The plans as a dialog, from the trial chip or the account menu.
+// The plans as a dialog, from the trial chip or the account menu. The price list is read
+// again first when it's over a minute old (plans may have opened, a code changed), waiting
+// a moment at most.
 export async function openPricing(app) {
+  const wasWall = app.view instanceof PaywallView;
+  await Promise.race([refreshPricing({ maxAge: 60_000 }).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
   const st = await app.updateLicense();
   if (!st) return null;
+  // the plans opened just now: they fill the screen in place of your own files already
+  if (!wasWall && app.view instanceof PaywallView) return null;
   let d = null;
   const close = () => d?.close();
   d = dialog({ title: 'ReviewDrop plans', body: planCard(app, st, { where: 'dialog', close }), head: false, cls: 'plans', width: 440, onClose: () => app.planOpen === close && (app.planOpen = null) });
@@ -336,9 +345,20 @@ export class PaywallView {
     this.el = h('div', { class: 'view' });
   }
   mount() {
+    this.render();
+    // the price list, read again when it's over a minute old; a change draws this again
+    refreshPricing({ maxAge: 60_000 }).catch(() => {});
+  }
+  // the license or the price list changed while this screen was open, with the same state:
+  // draw it again only when the prices themselves changed (keeps the chosen plan otherwise)
+  onLicense(st) {
+    if (JSON.stringify(st?.pricing) !== this.drawn) this.render();
+  }
+  render() {
     const app = this.app;
     const st = app.lic;
-    this.el.append(
+    this.drawn = JSON.stringify(st.pricing);
+    this.el.replaceChildren(
       h('header', { class: 'topbar' }, h('div', { class: 'brand' }, brandMark(), h('span', { class: 'brand-name' }, 'ReviewDrop')), app.account ? accountButton(app) : null),
       h(
         'div',

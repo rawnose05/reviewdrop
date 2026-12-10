@@ -31,7 +31,7 @@ import { PRICING, endpoints } from './config.js';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
-const CACHE_MS = 6 * HOUR;
+const CACHE_MS = HOUR; // the site's pricing.json, read again at least this often
 const CHECKOUT = /^https:\/\/(test\.)?checkout\.dodopayments\.com\/buy\/pdt_[\w-]{4,80}$/;
 const LOCAL_CHECKOUT = /^http:\/\/127\.0\.0\.1:\d{2,5}\/buy\/pdt_[\w-]{4,80}$/; // tests: the fake Dodo
 const PORTAL = /^https:\/\/(test\.)?customer\.dodopayments\.com\/login\/[\w-]{4,80}$/;
@@ -183,12 +183,14 @@ export async function pricing() {
   return c?.url === ep.pricingUrl && c.data ? cleanPricing(c.data, { dev: ep.dev }) : { ...PRICING };
 }
 
-// Fetch pricing.json from the site: at most every 6 hours (an hour after a failure).
-export async function refreshPricing({ force = false } = {}) {
+// Fetch pricing.json from the site when the copy here is older than maxAge: an hour by
+// default (also after a failure), 5 minutes when ReviewDrop opens, a minute when the plans
+// open, so plans that just opened (or a new code) show up at once.
+export async function refreshPricing({ force = false, maxAge = CACHE_MS } = {}) {
   const ep = await endpoints();
   const { pricingCache: c } = await chrome.storage.local.get('pricingCache').catch(() => ({}));
   const same = c?.url === ep.pricingUrl;
-  if (!force && same && Date.now() - c.at < CACHE_MS) return;
+  if (!force && same && Date.now() - c.at < maxAge) return;
   let data = null;
   try {
     const r = await fetch(ep.pricingUrl, { cache: 'no-cache', credentials: 'omit', signal: AbortSignal.timeout(8000) });
@@ -197,8 +199,8 @@ export async function refreshPricing({ force = false } = {}) {
   if (data && typeof data === 'object' && !Array.isArray(data)) {
     await chrome.storage.local.set({ pricingCache: { url: ep.pricingUrl, at: Date.now(), data } });
   } else {
-    // keep what we had and look again in an hour
-    await chrome.storage.local.set({ pricingCache: { url: ep.pricingUrl, at: Date.now() - CACHE_MS + HOUR, data: same ? c.data || null : null } });
+    // keep what we had and look again later (in an hour, or when asked with a shorter maxAge)
+    await chrome.storage.local.set({ pricingCache: { url: ep.pricingUrl, at: Date.now(), data: same ? c.data || null : null } });
   }
 }
 

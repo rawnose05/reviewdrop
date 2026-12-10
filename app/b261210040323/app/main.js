@@ -56,9 +56,12 @@ class App {
     // otherwise they hold the files chosen for ReviewDrop (Google's file picker)
     this.driveAll = !!st.driveAll;
     this.projects = st.projects || [];
+    // the site's pricing, read again when the copy here is over 5 minutes old (plans may have
+    // opened since): waiting a moment at most, so the first screen is the right one; a late
+    // answer still switches the screen (storage change below)
+    await Promise.race([refreshPricing({ maxAge: 5 * 60_000 }).catch(() => {}), new Promise((r) => setTimeout(r, 800))]);
     this.lic = await licenseStatus().catch(() => null);
-    // the site's pricing (every 6 hours) and the license (once a day), in the background
-    refreshPricing().catch(() => {});
+    // the license once a day, in the background
     recheckLicense().catch(() => {});
     setInterval(() => this.updateLicense(), 10 * 60_000);
 
