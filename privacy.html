@@ -39,7 +39,7 @@
 <main class="doc">
   <p class="kicker rise">Privacy</p>
   <h1 class="rise" style="--d: 70ms">ReviewDrop privacy policy</h1>
-  <p class="updated rise" style="--d: 140ms">Effective 10 December 2026</p>
+  <p class="updated rise" style="--d: 140ms">Effective 11 December 2026</p>
 
   <p>ReviewDrop is a tool for reviewing videos, images and audio stored in Google Drive. It runs in your web browser. This policy explains what it reads, where that goes and how to remove it. The short version: ReviewDrop opens only the Drive files you choose for it, unless you allow it your whole Drive. Your notes sync live between the people reviewing a file through a Google Firebase database in ReviewDrop’s own Google project, which also keeps the feedback you choose to send. It checks a license key with Dodo Payments, and keeps everything else in your browser.</p>
 
@@ -66,7 +66,7 @@
     <li><strong>In your browser</strong>: your settings, your name and email, the files you sent for review, recent activity, starred folders, notes on local files, notes written while the live notes couldn’t be reached (until they go live), the live notes’ sign-in, which renews itself every hour, a mark that you are signed in, so this site’s home page leaves out its “Sign in” link, and how many files you have opened, how many minutes you have used ReviewDrop (counted up to 5) and when it last asked for feedback, so it asks rarely. On this site, that is kept in the site’s own storage in your browser. With smooth playback on, the video you are reviewing is copied into this site’s storage in your browser while it is open (all of it when the browser has room, otherwise the part just ahead of where you are watching), and the copy is removed when you close it, or the next time you open ReviewDrop if the browser closed first. The Google access token is kept only until it expires, within the hour.</li>
     <li><strong>In your Google Drive</strong>: a review status set with ReviewDrop is kept as a property of the file, and replies you write to Drive comments are posted to Drive. They follow Google Drive’s own sharing rules.</li>
     <li><strong>Your plan</strong>: once you start a free trial or subscribe, your license key and which plan it is for, in your browser (see below).</li>
-    <li><strong>Nothing else</strong>: ReviewDrop uses no analytics, tracking or advertising services.</li>
+    <li><strong>Nothing else</strong>: ReviewDrop itself, review links included, uses no analytics, tracking or advertising services. Only this site’s home, privacy and support pages count visits (see “This website”).</li>
   </ul>
 
   <h2>Playing your videos</h2>
@@ -92,6 +92,7 @@
 
   <h2>This website</h2>
   <p>The ReviewDrop site, ReviewDrop itself on it included, is a set of files hosted by Cloudflare Pages at reviewdrop.app (the old address on GitHub Pages only forwards there). ReviewDrop has no server of its own: your browser talks to Google, Google Firebase and Dodo Payments directly. Cloudflare and GitHub, which host the site and the old address, may keep ordinary server logs of page visits (such as the address of the page asked for, never the part after “#”). If you turn on alerts, your browser asks whether this site may show notifications; you can change that in your browser’s site settings.</p>
+  <p>The home, privacy and support pages count visits with Cloudflare Web Analytics. A small script from Cloudflare reports the page’s address (never the part after “?” or “#”), the site you came from, how quickly the page loaded and responded, and your browser and type of device; Cloudflare works out your country from your connection. It sets no cookies and stores nothing on your device, and Cloudflare says it does not track individual visitors. The script is not on review links or in ReviewDrop itself, so it never sees your files.</p>
 
   <h2>Google API Services</h2>
   <p>ReviewDrop’s use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
@@ -127,5 +128,8 @@
     <p class="fine">© 2026 ReviewDrop. Google Drive is a trademark of Google LLC; ReviewDrop isn’t made by Google.</p>
   </div>
 </footer>
+<!-- Cloudflare Web Analytics counts visits to this page: no cookies, and the address it sends stops before any ? or #.
+     Only the home, privacy and support pages carry it, never review links or ReviewDrop itself (privacy.html, "This website") -->
+<script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "039c73c2c0d94f5aa22797422b38e83d"}'></script>
 </body>
 </html>
