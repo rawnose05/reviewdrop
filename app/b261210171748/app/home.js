@@ -1,11 +1,11 @@
 // Home (activity, reviews, projects, browse), first-run sign-in, and settings.
 import { h, btn, icon, menu, dialog, toast, avatar, copyText, emptyState, confirmDialog, timeAgo, debounce, MOD_KEY } from './ui.js';
 import { parseDriveUrl } from '../lib/driveurl.js';
-import { statusOf } from '../lib/config.js';
+import { statusOf, MEDIA_Q } from '../lib/config.js';
 import { VERB_SHORT, eventText, clip, unreadCount } from '../lib/activity.js';
 import { trialChip, planMenuItem } from './pricing.js';
 import { openFeedback } from './feedback.js';
-import { chooseAndOpen, showWholeDrive } from './picker.js';
+import { chooseAndOpen, showWholeDrive, pickFromDrive, wholeOffered, LINK_PICK } from './picker.js';
 import { wholeDriveApproved } from '../lib/license.js';
 import { WEB } from '../lib/platform.js';
 import { alertsAvailable, alertsClient } from '../lib/alerts.js';
@@ -64,7 +64,11 @@ export function accountButton(app) {
     menu(b, [
       a ? { heading: a.email } : null,
       planMenuItem(app),
-      a && !app.driveAll ? { label: 'Show my whole Drive', icon: 'drive', onClick: () => showWholeDrive(app) } : null,
+      a && !app.driveAll
+        ? wholeOffered(app)
+          ? { label: 'Show my whole Drive', icon: 'drive', onClick: () => showWholeDrive(app) }
+          : { label: 'Add from Google Drive', icon: 'drive', onClick: () => chooseAndOpen(app, LINK_PICK) }
+        : null,
       { label: 'Settings', icon: 'settings', onClick: () => openSettings(app) },
       { label: 'Keyboard shortcuts', icon: 'keyboard', onClick: () => openShortcuts() },
       a ? { label: 'Send feedback', icon: 'chat', onClick: () => openFeedback(app) } : null,
@@ -79,19 +83,47 @@ export function accountButton(app) {
 }
 
 // next: where to go once signed in (the sign-in screen keeps a file or folder that was
-// asked for, a review link say; everything else lands on home)
+// asked for, a review link say; everything else lands on home). On the website, an
+// account that hasn't given ReviewDrop any of its files yet lands on "Link your Google
+// Drive" instead (LinkView): the screen holds still until that's known, so home doesn't
+// flash past first (app.holdRoute, main.js).
 async function signIn(app, switchAccount = false, next = '#/') {
-  const r = await chrome.runtime.sendMessage({ type: 'auth:signin', switchAccount });
-  if (!r?.ok) {
-    const e = new Error(r?.error || 'Sign-in failed');
-    e.code = r?.code;
-    throw e;
+  const ask = WEB && next === '#/' && !wholeOffered(app);
+  app.holdRoute = ask;
+  try {
+    const r = await chrome.runtime.sendMessage({ type: 'auth:signin', switchAccount });
+    if (!r?.ok) {
+      const e = new Error(r?.error || 'Sign-in failed');
+      e.code = r?.code;
+      throw e;
+    }
+    app.account = r.account;
+    app.hideBanner();
+    toast(`Connected as ${r.account.email}`, { kind: 'ok' });
+    app.chosenSome = false; // maybe another account: look again
+    if (ask && !app.driveAll && !(await hasChosenMedia(app))) {
+      app.linkStep = true; // LinkView: already known, no second look
+      next = '#/link';
+    }
+    app.go(next, { replace: true });
+    return r;
+  } finally {
+    app.holdRoute = false;
   }
-  app.account = r.account;
-  app.hideBanner();
-  toast(`Connected as ${r.account.email}`, { kind: 'ok' });
-  app.go(next, { replace: true });
-  return r;
+}
+
+// Has this Google account given ReviewDrop any videos, images or audio yet (chosen in
+// Google's picker, or uploaded with it)? With the chosen-files permission Drive lists only
+// those. Once yes, it stays yes for this page. A look that fails counts as yes: home, not
+// a second ask.
+async function hasChosenMedia(app) {
+  if (app.chosenSome) return true;
+  try {
+    const r = await app.drive.list({ q: `trashed = false and ${MEDIA_Q}`, pageSize: 1, fields: 'id' });
+    return (app.chosenSome = (r?.files || []).length > 0);
+  } catch {
+    return true;
+  }
 }
 async function signOut(app) {
   if (!(await confirmDialog({ title: 'Sign out of Google Drive?', message: 'ReviewDrop forgets your Google token on this computer. Your comments stay in Drive.', confirm: 'Sign out' }))) return;
@@ -140,10 +172,14 @@ export class HomeView {
       else app.go(`#/f/${encodeURIComponent('search:' + v)}`);
     });
     this.ctxSlot = h('div');
+    this.linkSlot = h('div');
     this.activitySlot = h('div');
     this.reviewsSlot = h('div');
     this.renderContext(app.driveContext);
     this.renderLists(lists);
+    // the website's way in with nothing chosen yet: link your Google Drive (picker.js)
+    const offer = wholeOffered(app);
+    if (!all && !offer) this.renderLinkCard();
 
     const projects = app.projects.length
       ? h(
@@ -194,6 +230,7 @@ export class HomeView {
           { class: 'home-wide' },
           h('div', { class: 'section' }, h('label', { class: 'search' }, icon('search', 15), search)),
           this.ctxSlot,
+          this.linkSlot,
           this.activitySlot,
           this.reviewsSlot,
           h('div', { class: 'section' }, h('div', { class: 'section-head' }, h('h2', null, 'Projects')), projects),
@@ -206,7 +243,15 @@ export class HomeView {
               { class: 'rows' },
               all
                 ? null
-                : [
+                : !offer
+                  ? h(
+                      'button',
+                      { type: 'button', class: 'row pick-row add-row', onClick: () => chooseAndOpen(app, LINK_PICK) },
+                      h('span', { class: 'row-ic accent' }, icon('drive', 15)),
+                      h('span', { class: 'row-main' }, h('div', { class: 'row-title' }, 'Add from Google Drive'), h('div', { class: 'row-sub' }, 'Choose videos, images or audio to review')),
+                      h('span', { class: 'row-end' }, icon('chevronRight', 14))
+                    )
+                  : [
                     h(
                       'button',
                       { type: 'button', class: 'row pick-row whole-row', onClick: () => showWholeDrive(app) },
@@ -280,6 +325,25 @@ export class HomeView {
       h('span', { class: 'so-go', 'aria-hidden': 'true' }, icon('chevronRight', 16))
     );
     slot.append(h('div', { class: 'section' }, card));
+  }
+  // Nothing chosen from this Google account yet (website): the one card on top links the
+  // Drive, in Google's picker. Gone once something is chosen.
+  async renderLinkCard() {
+    if (await hasChosenMedia(this.app)) return;
+    if (this.gone || !this.linkSlot) return;
+    const card = h(
+      'button',
+      { type: 'button', class: 'standout link-card', onClick: () => chooseAndOpen(this.app, LINK_PICK) },
+      h(
+        'span',
+        { class: 'so-main' },
+        h('span', { class: 'kicker soft' }, 'One more step'),
+        h('span', { class: 'so-title' }, 'Link your Google Drive'),
+        h('span', { class: 'so-meta' }, 'Choose the videos to review in Google’s own picker')
+      ),
+      h('span', { class: 'so-go', 'aria-hidden': 'true' }, icon('drive', 16))
+    );
+    this.linkSlot.replaceChildren(h('div', { class: 'section' }, card));
   }
 
   // ---------------------------------------------------------------- activity
@@ -429,14 +493,28 @@ export class SetupView {
     };
     const explain = (e) => e.message || String(e);
 
+    // Google's screen came back with its Drive box unticked (website): which box, then the
+    // same button again (Google asks for just that line the second time)
+    const tick = WEB
+      ? h(
+          'div',
+          { class: 'tick-help hidden', role: 'alert' },
+          h('b', null, 'Google didn’t link your Drive'),
+          h('p', null, 'On Google’s screen, tick this line, then press Continue. ReviewDrop gets only the Drive files you choose.'),
+          h('div', { class: 'tick-row' }, h('span', { class: 'tick-box', 'aria-hidden': 'true' }, icon('check', 12)), h('span', null, 'See, edit, create and delete only the specific Google Drive files you use with this app'))
+        )
+      : null;
+
     const google = h('button', { type: 'button', class: 'btn google' }, googleMark(), h('span', { class: 'btn-label' }, 'Continue with Google'));
     google.addEventListener('click', async () => {
       err.classList.add('hidden');
+      tick?.classList.add('hidden');
       google.disabled = true;
       try {
         await signIn(app, true, /^#\/(r|f)\/[\w-]/.test(location.hash) ? location.hash : '#/');
       } catch (e) {
-        showErr(err, explain(e));
+        if (tick && e.code === 'scope') tick.classList.remove('hidden');
+        else showErr(err, explain(e));
       } finally {
         google.disabled = false;
       }
@@ -545,14 +623,16 @@ export class SetupView {
           { class: 'setup' },
           h('h1', null, 'Review videos on Google Drive'),
           h('p', { class: 'lead' }, 'Sign in with the Google account that has your videos, or the one your editor shared them with. Notes land on the exact frame, and everyone on the file sees them live.'),
-          h('div', { class: 'signin' }, google, err),
+          h('div', { class: 'signin' }, google, tick, err),
           h(
             'ul',
             { class: 'points' },
             point('user', 'Pick your Google account', 'Google’s own window, no new password.'),
             whole
               ? point('drive', 'Allow your Drive', 'ReviewDrop lists your folders and videos the way Google Drive does.')
-              : point('drive', 'Allow the files you choose', 'ReviewDrop opens only the Drive files you pick for it, or upload with it.'),
+              : WEB
+                ? point('drive', 'Link your Google Drive', 'Then choose the videos to review in Google Drive’s own picker. ReviewDrop gets only those.')
+                : point('drive', 'Allow the files you choose', 'ReviewDrop opens only the Drive files you pick for it, or upload with it.'),
             point('checkCircle', 'That’s it', 'Notes sync live, so your editor or client sees them as you write.')
           ),
           h('div', { class: 'or' }, 'or'),
@@ -574,6 +654,90 @@ export class SetupView {
       )
     );
     setTimeout(() => google.focus(), 50);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The website, straight after sign-in, while this Google account hasn't given ReviewDrop
+// any of its files: link your Google Drive. Google's own picker opens on the Drive and
+// ReviewDrop gets the videos chosen there (the chosen-files permission from sign-in, which
+// Google doesn't warn about). Back here later with files chosen already: home.
+export class LinkView {
+  constructor(app) {
+    this.app = app;
+    this.el = h('div', { class: 'view' });
+  }
+  destroy() {
+    this.gone = true;
+  }
+  async mount() {
+    const app = this.app;
+    const known = app.linkStep;
+    app.linkStep = false;
+    if (!known && (app.driveAll || (await hasChosenMedia(app)))) {
+      if (!this.gone) app.go('#/', { replace: true });
+      return;
+    }
+    if (this.gone) return;
+
+    const err = h('div', { class: 'inline-error hidden', role: 'alert' });
+    const go = h('button', { type: 'button', class: 'btn primary link-go' }, icon('drive', 17), h('span', { class: 'btn-label' }, 'Choose videos from Google Drive'));
+    go.addEventListener('click', async () => {
+      err.classList.add('hidden');
+      go.disabled = true;
+      try {
+        const docs = await pickFromDrive(LINK_PICK);
+        if (!docs || this.gone) return;
+        app.chosenSome = true;
+        if (docs.length === 1) return app.openTarget({ kind: 'file', id: docs[0].id });
+        toast(`${docs.length} files linked to ReviewDrop`, { kind: 'ok' });
+        app.go('#/f/recent', { replace: true });
+      } catch (e) {
+        err.replaceChildren(icon('warn', 14), h('span', null, e.message || String(e)));
+        err.classList.remove('hidden');
+      } finally {
+        go.disabled = false;
+      }
+    });
+
+    const first = (app.account?.name || '').trim().split(/\s+/)[0];
+    const point = (ic, title, text) => h('li', null, h('span', { class: 'pt-ic' }, icon(ic, 15)), h('div', null, h('b', null, title), h('span', null, text)));
+    this.el.append(
+      h('header', { class: 'topbar' }, h('div', { class: 'brand' }, brandMark(), h('span', { class: 'brand-name' }, 'ReviewDrop')), accountButton(app)),
+      h(
+        'div',
+        { class: 'scroll' },
+        h(
+          'div',
+          { class: 'setup link-step' },
+          // Drive and ReviewDrop, a line drawn between them, a tick (web.css)
+          h(
+            'div',
+            { class: 'link-art', 'aria-hidden': 'true' },
+            h('span', { class: 'la-node la-drive' }, icon('drive', 22)),
+            h('span', { class: 'la-line' }),
+            h('span', { class: 'la-node la-rd' }, brandMark(48), h('span', { class: 'la-tick' }, icon('check', 11)))
+          ),
+          h(
+            'div',
+            { class: 'link-head' },
+            h('span', { class: 'link-ok' }, icon('checkCircle', 13), first && !first.includes('@') ? `Signed in as ${first}` : 'Signed in'),
+            h('h1', null, 'Link your Google Drive')
+          ),
+          h('p', { class: 'lead' }, 'Choose the videos you want to review. Your Drive opens in Google’s own window, and ReviewDrop gets only the files you pick there.'),
+          h('div', { class: 'signin' }, go, err),
+          h(
+            'ul',
+            { class: 'points' },
+            point('drive', 'Google’s own window', 'You pick in Google Drive’s file picker, signed in as you. No new password.'),
+            point('video', 'Several at once', 'Open any folder and select the videos you want. Add more any time from home.'),
+            point('lock', 'Only what you choose', 'ReviewDrop opens the files you pick and the ones you upload with it, nothing else in your Drive.')
+          ),
+          h('div', { class: 'link-skip' }, h('button', { type: 'button', class: 'linkbtn', onClick: () => app.go('#/', { replace: true }) }, 'Skip for now'))
+        )
+      )
+    );
+    setTimeout(() => !this.gone && go.focus(), 50);
   }
 }
 
@@ -622,7 +786,7 @@ export function openSettings(app) {
       emailGap,
       emailRow,
       h('span', null, ''),
-      check('smooth', 'Smooth playback: copy videos up to 1 GB to this computer while they are open'),
+      check('smooth', 'Smooth playback: copy videos (4K too) to this computer while they are open'),
       h('span', null, ''),
       check('dropFrame', 'Drop-frame timecode for 29.97 / 59.94'),
       WEB ? null : h('span', null, ''),

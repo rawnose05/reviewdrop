@@ -145,7 +145,7 @@ export const DEFAULT_SETTINGS = {
   mediaOnly: true, // hide non-media files in folders
   pollSeconds: 15,
   notify: true, // desktop alerts for new comments, approvals and versions
-  smooth: true, // copy videos up to 1 GB to this computer while open, for smooth playback
+  smooth: true, // copy the open video to this computer in parts (4K too), for smooth playback
   localName: 'You',
   sort: 'time',
   view: 'grid',
@@ -177,6 +177,10 @@ export async function endpoints() {
     auth: dev?.auth || GOOGLE.auth,
     revoke: dev?.revoke || GOOGLE.revoke,
     uploadChunk: dev?.uploadChunk || 8 * 1024 * 1024,
+    // the copy for smooth playback (lib/smooth.js): its part size, and the room the browser
+    // gives the site (the tests use small ones)
+    smoothPart: dev?.smoothPart || 0,
+    smoothRoom: dev?.smoothRoom || 0,
     reviewPage: dev?.reviewPage || REVIEW_PAGE,
     pricingUrl: dev?.pricingUrl || PRICING_URL,
     paidPage: dev?.paidPage || PAID_PAGE,

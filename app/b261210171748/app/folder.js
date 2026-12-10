@@ -4,7 +4,7 @@ import { h, btn, icon, menu, toast, timeAgo, fmtDuration, fmtBytes, copyText, em
 import { kindOf } from '../lib/drive.js';
 import { FOLDER_MIME, SHORTCUT_MIME, MEDIA_Q, STATUS, STATUS_KEY, statusOf } from '../lib/config.js';
 import { openShare } from './share.js';
-import { pickFromDrive, accessPanel, showWholeDrive, pickIfLinked } from './picker.js';
+import { pickFromDrive, accessPanel, showWholeDrive, pickIfLinked, wholeOffered, LINK_PICK } from './picker.js';
 
 // With "Show my whole Drive" allowed, the lists are all of Drive. Without it, ReviewDrop
 // sees the Drive files people chose for it (Google's file picker) or uploaded with it,
@@ -157,7 +157,8 @@ export class FolderView {
   async addFromDrive() {
     const inFolder = !this.virtual && this.id !== 'root';
     try {
-      const docs = await pickFromDrive(inFolder ? { parent: this.id, multi: true } : { multi: true, folders: true });
+      // (on the website, folders open in the picker but aren't picked: see LINK_PICK)
+      const docs = await pickFromDrive(inFolder ? { parent: this.id, multi: true } : wholeOffered(this.app) ? { multi: true, folders: true } : LINK_PICK);
       if (!docs) return;
       if (!inFolder && docs.length === 1) return this.app.openTarget({ kind: docs[0].mimeType === FOLDER_MIME ? 'folder' : 'file', id: docs[0].id });
       toast(`${docs.length} ${docs.length === 1 ? 'file' : 'files'} added to ReviewDrop`, { kind: 'ok' });
@@ -298,8 +299,12 @@ export class FolderView {
     if (!items.length) {
       const canUpload = !!this.meta?.capabilities?.canAddChildren;
       const realFolder = !this.virtual && this.id !== 'root';
-      // the way to see everything: the folder or list redraws once it's allowed
-      const whole = { label: 'Show my whole Drive', icon: 'drive', onClick: () => showWholeDrive(this.app, { go: null }) };
+      // the way to see everything: the folder or list redraws once it's allowed. On the
+      // website, until Google has approved that, choosing in Google's picker (picker.js)
+      const offer = wholeOffered(this.app);
+      const whole = offer
+        ? { label: 'Show my whole Drive', icon: 'drive', onClick: () => showWholeDrive(this.app, { go: null }) }
+        : { label: 'Choose from Google Drive', icon: 'drive', onClick: () => this.addFromDrive() };
       if (q) out.push(emptyState({ icon: 'search', title: 'Nothing matches', text: `No file name here contains “${q}”.` }));
       else if (this.builtAll)
         out.push(
@@ -316,9 +321,9 @@ export class FolderView {
         // came from a review link just now: the picker opens on the folder by itself
         pickIfLinked(this.id, panel);
       }
-      else if (this.id.startsWith('search:')) out.push(emptyState({ icon: 'search', title: 'Nothing found', text: 'ReviewDrop searches the files you’ve chosen for it or uploaded with it. Show your whole Drive to search all of it.', action: whole }));
-      else if (canUpload) out.push(emptyState({ icon: 'upload', title: realFolder ? 'Nothing chosen from this folder yet' : 'Nothing here yet', text: 'Drop videos here to upload them for review, or show your whole Drive to see everything already in it.', action: whole }));
-      else out.push(emptyState({ icon: 'drive', title: 'Nothing here yet', text: 'ReviewDrop shows the Drive files you choose for it. Show your whole Drive to see every folder and video here, or pick files with the Drive button above.', action: whole }));
+      else if (this.id.startsWith('search:')) out.push(emptyState({ icon: 'search', title: 'Nothing found', text: `ReviewDrop searches the files you’ve chosen for it or uploaded with it. ${offer ? 'Show your whole Drive to search all of it.' : 'Choose more in Google Drive to find them here.'}`, action: whole }));
+      else if (canUpload) out.push(emptyState({ icon: 'upload', title: realFolder ? 'Nothing chosen from this folder yet' : 'Nothing here yet', text: `Drop videos here to upload them for review, or ${offer ? 'show your whole Drive to see everything already in it.' : 'choose the ones already in it from Google Drive.'}`, action: whole }));
+      else out.push(emptyState({ icon: 'drive', title: 'Nothing here yet', text: offer ? 'ReviewDrop shows the Drive files you choose for it. Show your whole Drive to see every folder and video here, or pick files with the Drive button above.' : 'ReviewDrop shows the Drive files you choose for it. Choose them in Google Drive and they show up here.', action: whole }));
     }
     if (folders.length) {
       out.push(

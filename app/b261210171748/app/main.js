@@ -3,7 +3,7 @@ import { h, clear, toast, btn, closeMenu, closeDialogs, dropActionToasts, confir
 import { Drive, forgetToken } from '../lib/drive.js';
 import { DEFAULT_SETTINGS, DEFAULT_CLIENT_ID } from '../lib/config.js';
 import { updateFromDisk, newBuildOnDisk } from '../lib/selfupdate.js';
-import { HomeView, SetupView } from './home.js';
+import { HomeView, SetupView, LinkView } from './home.js';
 import { FolderView } from './folder.js';
 import { ReviewView } from './review.js';
 import { Uploads } from './uploads.js';
@@ -11,6 +11,7 @@ import { PaywallView } from './pricing.js';
 import { noteReviewOpened, maybeAskFeedback, dismissAsk, trackUse } from './feedback.js';
 import { licenseStatus, refreshPricing, recheckLicense, useFreeReview, refreshFreeReviews } from '../lib/license.js';
 import { WEB } from '../lib/platform.js';
+import { sweepSmooth } from '../lib/smooth.js';
 
 // a saved client ID that is the built-in one is not your own app
 const ownId = (id) => (id && id !== DEFAULT_CLIENT_ID ? id : null);
@@ -78,6 +79,8 @@ class App {
     }
     // the license once a day, in the background
     recheckLicense().catch(() => {});
+    // copies for smooth playback left behind by a tab that closed with a review open
+    setTimeout(() => sweepSmooth().catch(() => {}), 3000);
     // minutes of use, toward asking for feedback (app/feedback.js)
     trackUse();
     setInterval(() => this.updateLicense(), 10 * 60_000);
@@ -92,9 +95,13 @@ class App {
       if (changes.account) {
         const had = !!this.account;
         // another Google account: this page's token was the other one's
-        if (changes.account.oldValue?.email !== changes.account.newValue?.email) forgetToken();
+        if (changes.account.oldValue?.email !== changes.account.newValue?.email) {
+          forgetToken();
+          this.chosenSome = false; // home.js: whether this account has chosen files yet
+        }
         this.account = changes.account.newValue || null;
-        if (had !== !!this.account) this.route();
+        // a sign-in on this page decides where it lands itself (home.js signIn)
+        if (had !== !!this.account && !this.holdRoute) this.route();
       }
       if (changes.dev) this.drive.ep = null;
       if (changes.driveAll) {
@@ -254,6 +261,8 @@ class App {
       view = new SetupView(this);
     } else if (wall) {
       view = new PaywallView(this);
+    } else if (name === 'link') {
+      view = new LinkView(this);
     } else if (name === 'f' && id) {
       view = new FolderView(this, { id });
     } else if (name === 'r' && id) {
