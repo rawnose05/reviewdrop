@@ -134,7 +134,7 @@
     } else if (state === 'done') {
       kids = [tick(), el('h1', {}, 'ReviewDrop is unlocked'),
         el('p', {}, 'Thank you for subscribing. ReviewDrop is unlocked in this browser for as long as your plan runs. The key is in your email too, for another computer or browser.'),
-        el('p', {}, 'A plan that starts with a free trial is charged when the trial ends, unless you cancel before then (the link is in your receipt email).'),
+        el('p', {}, 'Your plan renews until you cancel. To cancel or change it, use the link in your receipt email.'),
         el('div', { class: 'actions' }, openApp())];
     } else {
       kids = [el('h1', {}, 'ReviewDrop isn’t unlocked yet'),

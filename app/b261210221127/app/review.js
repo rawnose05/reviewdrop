@@ -749,6 +749,9 @@ export class ReviewView {
     if (app.mode === 'panel' && !this.local) {
       a.append(btn({ icon: 'tab', kind: 'ghost', aria: 'Open in a full tab', onClick: () => this.openInTab() }));
     }
+    // Download: the file on screen, straight to this computer (whoever opened the review
+    // link can keep the cut they were sent)
+    if (this.canDownload()) a.append(btn({ icon: 'download', kind: 'ghost', cls: 'rv-download', aria: 'Download', title: `Download this ${this.what()}`, onClick: () => this.downloadFile() }));
     const more = btn({ icon: 'more', kind: 'ghost', aria: 'More' });
     more.addEventListener('click', () => this.moreMenu(more));
     a.append(more);
@@ -780,6 +783,57 @@ export class ReviewView {
     });
   }
 
+  // ------------------------------------------------------------ download
+  // what the file is, in words ("video")
+  what() {
+    return ['video', 'image', 'audio'].includes(this.kind) ? this.kind : 'file';
+  }
+  // On the website, a Drive file can be downloaded by anyone who may open it, unless its
+  // owner turned downloads off for viewers (Drive's canDownload)
+  canDownload() {
+    return WEB && !this.local && !!this.file && this.file.capabilities?.canDownload !== false;
+  }
+  // The version on screen, saved to this computer under its own name. The video helper
+  // fetches it from Drive with your Google token and hands it to the browser as a download
+  // (web/sw.js, `dl=`), from the copy for smooth playback where it has the parts: nothing
+  // big is held in the page. It is opened in a hidden frame: Chrome sends an <a download>
+  // past the helper, straight to the site, but a frame's page goes through it. Without
+  // the helper the review already holds the whole file (loadBlobFallback), and that is
+  // saved.
+  async downloadFile() {
+    const f = this.file;
+    if (!this.canDownload()) return;
+    // the file's name in Drive; an older version keeps the name it was uploaded with
+    const v = this.versions.find((x) => x.id === this.rev);
+    const older = v && this.rev !== this.headRev && this.rev !== 'head';
+    const name = String((older && v.name) || f.name || this.what()).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').trim().slice(0, 180) || this.what();
+    if (await this.ensureStream()) {
+      // a first byte, to say here why it can't be had (signed out, no access) rather
+      // than leave a broken download
+      const src = this.srcFor(this.rev);
+      try {
+        const r = await fetch(src, { headers: { Range: 'bytes=0-0' }, cache: 'no-store' });
+        const why = r.ok ? '' : (await r.text().catch(() => '')).slice(0, 140);
+        r.body?.cancel().catch(() => {});
+        if (!r.ok) throw new Error(why || `Google Drive answered ${r.status}.`);
+      } catch (e) {
+        return toast(`Couldn’t download it: ${e.message || 'no connection.'}`, { kind: 'error' });
+      }
+      const u = new URL(src, location.href);
+      u.searchParams.set('dl', name);
+      const frame = h('iframe', { src: u.href, title: 'Download', 'aria-hidden': 'true', tabindex: '-1', class: 'dl-frame', style: { display: 'none' } });
+      document.body.append(frame);
+      // (the download goes on by itself once it has started)
+      setTimeout(() => frame.remove(), 120_000);
+    } else if (this.objectUrl) {
+      const a = h('a', { href: this.objectUrl, download: name, style: { display: 'none' } });
+      document.body.append(a);
+      a.click();
+      a.remove();
+    } else return toast('Downloading isn’t possible here. Use Open in Google Drive in the ⋯ menu.', { kind: 'error' });
+    toast(`Downloading “${name}”. It shows in your browser’s downloads.`, { kind: 'ok' });
+  }
+
   openInTab() {
     const q = new URLSearchParams();
     if (this.rev !== this.headRev) q.set('v', this.rev);
@@ -796,6 +850,7 @@ export class ReviewView {
     menu(
       anchor,
       [
+        this.canDownload() ? { label: `Download ${this.what()}`, icon: 'download', onClick: () => this.downloadFile() } : null,
         !this.local && f.webViewLink ? { label: 'Open in Google Drive', icon: 'external', onClick: () => chrome.tabs.create({ url: f.webViewLink }) } : null,
         !this.local ? { label: 'Copy review link', icon: 'link', onClick: async () => copyText(await reviewLink({ id: f.id, name: f.name }), 'Review link copied') } : null,
         !this.local && f.webViewLink ? { label: 'Copy Drive link', icon: 'link', onClick: () => copyText(f.webViewLink, 'Link copied') } : null,

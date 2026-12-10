@@ -4,9 +4,10 @@
     { "id": "yearly", "price": "$60", "per": "year", "checkout": "https://checkout.dodopayments.com/buy/pdt_0Ntknhx7JkdqBG13UL0gu" }
   ],
   "portal": "https://customer.dodopayments.com/login/bus_0Ne6iZvZN9IgGzbeTopDU",
-  "trialDays": 7,
+  "trialDays": 0,
   "trialAtCheckout": true,
-  "freeReviews": 3,
-  "promo": { "code": "50REVIEW", "text": "After the free week, your first month is free too (Monthly plan, first 50 people).", "plan": "monthly" },
+  "freeReviews": 5,
+  "freeMonthly": true,
+  "promo": { "code": "50REVIEW", "text": "Your first month of unlimited reviews is free (Monthly plan, first 50 people).", "plan": "monthly" },
   "freeReviewers": true
 }

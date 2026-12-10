@@ -1,7 +1,8 @@
 // Trial and license.
 //
 // ReviewDrop is a subscription through Dodo Payments, by the month or by the year (one
-// Dodo product each), and it starts with a 7-day free trial. With trialAtCheckout (the
+// Dodo product each), and it starts with a 7-day free trial (or none: trialDays 0, so
+// checkout takes the first payment, and the free reviews come first). With trialAtCheckout (the
 // site's pricing.json) the trial is Dodo's: the products have a trial period, so the
 // checkout takes a card, charges nothing today and bills when the trial ends unless the
 // subscription is cancelled first, and the key comes at once ('start' until then: your
@@ -82,11 +83,13 @@ export function cleanPricing(raw, { dev = false } = {}) {
     const u = raw.portal.trim();
     if (!u || PORTAL.test(u) || (dev && LOCAL_PORTAL.test(u))) p.portal = u;
   }
-  if (Number.isInteger(raw.trialDays) && raw.trialDays >= 1 && raw.trialDays <= 30) p.trialDays = raw.trialDays;
+  // 0: no trial (the plans' button subscribes at once)
+  if (Number.isInteger(raw.trialDays) && raw.trialDays >= 0 && raw.trialDays <= 30) p.trialDays = raw.trialDays;
   if (typeof raw.trialAtCheckout === 'boolean') p.trialAtCheckout = raw.trialAtCheckout;
   if ('promo' in raw) p.promo = cleanPromo(raw.promo);
   if (typeof raw.freeReviewers === 'boolean') p.freeReviewers = raw.freeReviewers;
   if (Number.isInteger(raw.freeReviews) && raw.freeReviews >= 0 && raw.freeReviews <= FREE_MAX) p.freeReviews = raw.freeReviews;
+  if (typeof raw.freeMonthly === 'boolean') p.freeMonthly = raw.freeMonthly;
   if (typeof raw.wholeDriveApproved === 'boolean') p.wholeDriveApproved = raw.wholeDriveApproved;
   return p;
 }
@@ -155,22 +158,48 @@ export function trialMath({ start, now, last = 0 }, trialDays) {
 }
 
 // ------------------------------------------------------------------ free reviews
-// Before a trial or a plan (Dodo's trial, started at checkout), the first few of your own
-// files open for review free (pricing `freeReviews`), counted for the Google account: the
-// live notes' database keeps, under free/<Firebase uid>, one code per file that used one
-// (slots s0-s19, each written once and never changed or removed; the rules are in
-// store/firebase/database.rules.json). A code is the start of a SHA-256 of the uid and the
-// file's key (a Drive file ID, or a local file's name, size and time), so the file can't be
-// read back from it. This browser keeps its own copy in local and sync storage under
-// `freeReviews`: { ids: the files it opened free, oldest first (either store counts),
-// acct: { uid, codes } the account's list as last read, email: the Google account it is
-// for (a copy for another account is not yours) }. When the database can't be reached, or
-// turns the list down, that copy decides, and what it took goes to the account the next
-// time there is room. Signing out clears it.
+// Before a plan (or Dodo's trial, started at checkout), a few of your own files open for
+// review free (pricing `freeReviews`): once, or with `freeMonthly` that many every month
+// (the calendar month where you are). A file that opened free stays free to reopen, in
+// any month. They are counted for the Google account: the live notes' database keeps,
+// under free/<Firebase uid>, one code per file that used one, in a slot of its period
+// (s0-s19 once, m<YYYYMM>s0-s19 for a month; each written once and never changed or
+// removed; the rules are in store/firebase/database.rules.json). A code is the start of a
+// SHA-256 of the uid and the file's key (a Drive file ID, or a local file's name, size and
+// time), so the file can't be read back from it. This browser keeps its own copy in local
+// and sync storage under `freeReviews`: { ids: the files it opened free, oldest first
+// (either store counts), month: { k, ids } the ones it took in month k, acct: { uid,
+// codes, k, used } the account's codes as last read (used: those of period k), email: the
+// Google account it is for (a copy for another account is not yours) }. When the database
+// can't be reached, or turns the list down, that copy decides, and what it took goes to
+// the account the next time there is room. Signing out clears it.
 const FREE_KEY = 'freeReviews';
-const FREE_MAX = 20;
+const FREE_MAX = 20; // a period's slots, and the most free reviews pricing.json can give
+const KEEP = 1000; // the files and codes kept here (every month adds some)
+const SLOT = /^(m[0-9]{6})?s1?[0-9]$/;
 const okId = (x) => typeof x === 'string' && !!x && x.length <= 300;
 const isCode = (x) => typeof x === 'string' && /^[0-9a-f]{32}$/.test(x);
+const okK = (k) => typeof k === 'string' && /^(m[0-9]{6})?$/.test(k);
+const uniq = (xs, ok) => [...new Set(xs.filter(ok))];
+
+// The period free reviews are counted in: '' (once), or this month (m202612).
+export function freePeriod(p, now = Date.now()) {
+  if (!p?.freeMonthly) return '';
+  const d = new Date(now);
+  return `m${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+// when this month's free reviews come back: the 1st of the next month, at midnight here
+export function freeAgainAt(now = Date.now()) {
+  const d = new Date(now);
+  return new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime();
+}
+// the slots of period k, and the codes in them
+const inPeriod = (k) => {
+  const re = new RegExp(`^${k}s1?[0-9]$`);
+  return (slot) => re.test(slot);
+};
+const periodCodes = (slots, k) => Object.entries(slots).filter(([slot]) => inPeriod(k)(slot)).map(([, c]) => c);
+
 async function freeStored() {
   const [l0, s0, me] = await Promise.all([
     chrome.storage.local.get(FREE_KEY).then((r) => r[FREE_KEY], () => null),
@@ -183,29 +212,46 @@ async function freeStored() {
   for (const x of [...(Array.isArray(l?.ids) ? l.ids : []), ...(Array.isArray(s?.ids) ? s.ids : [])]) {
     if (okId(x) && !ids.includes(x)) ids.push(x);
   }
+  // this month's files taken here: the later month of the two copies (both, the same month)
+  const monthOf = (m) => (m && typeof m === 'object' && okK(m.k) && m.k && Array.isArray(m.ids) ? { k: m.k, ids: uniq(m.ids, okId).slice(-FREE_MAX) } : null);
+  const [lm, sm] = [monthOf(l?.month), monthOf(s?.month)];
+  const month = lm && sm ? (lm.k === sm.k ? { k: lm.k, ids: uniq([...lm.ids, ...sm.ids], okId).slice(-FREE_MAX) } : lm.k > sm.k ? lm : sm) : lm || sm;
   const a = l?.acct;
-  const acct = a && typeof a.uid === 'string' && a.uid && Array.isArray(a.codes) ? { uid: a.uid, codes: [...new Set(a.codes.filter(isCode))].slice(0, FREE_MAX) } : null;
-  return { ids: ids.slice(0, FREE_MAX), acct, me };
+  let acct = null;
+  if (a && typeof a.uid === 'string' && a.uid && Array.isArray(a.codes)) {
+    acct = { uid: a.uid, codes: uniq(a.codes, isCode).slice(-KEEP) };
+    if (okK(a.k) && Array.isArray(a.used)) Object.assign(acct, { k: a.k, used: uniq(a.used, isCode).slice(0, FREE_MAX) });
+  }
+  return { ids: ids.slice(-KEEP), month, acct, me };
 }
 export async function freeReviewIds() {
   return (await freeStored()).ids;
 }
-async function saveFree({ me }, ids, acct) {
-  ids = ids.slice(0, FREE_MAX);
+async function saveFree({ me }, ids, acct, month) {
+  ids = ids.slice(-KEEP);
   const email = me ? { email: me } : {};
-  await chrome.storage.local.set({ [FREE_KEY]: { ids, ...(acct ? { acct } : {}), ...email } });
-  await chrome.storage.sync.set({ [FREE_KEY]: { ids, ...email } }).catch(() => {});
+  const m = month ? { month } : {};
+  await chrome.storage.local.set({ [FREE_KEY]: { ids, ...m, ...(acct ? { acct } : {}), ...email } });
+  // sync storage takes small items only: the latest files (the copy here has them all)
+  await chrome.storage.sync.set({ [FREE_KEY]: { ids: ids.slice(-FREE_MAX), ...m, ...email } }).catch(() => {});
 }
+// the files this browser took in period k (once: all it opened free), and the account's
+// codes for it as last read (a list read for another period: none of this one's)
+const hereIn = (st, k) => (k ? (st.month?.k === k ? st.month.ids : []) : st.ids);
+const acctIn = (acct, k) => (acct.k === k ? acct.used : k ? [] : acct.codes);
+// this month's file taken here, added to the month's list
+const withId = (month, k, id) => (k ? { k, ids: [...(month?.k === k ? month.ids : []), id].slice(-FREE_MAX) } : month);
 // the code for a file on an account (32 hex characters)
 export async function freeCode(uid, id) {
   const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`ReviewDrop free review v1|${uid}|${id}`));
   return [...new Uint8Array(b, 0, 16)].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
-// how many are used: the account's codes as last read, and this browser's files
-async function freeUsed({ ids, acct }) {
-  if (!acct) return ids.length;
-  const codes = new Set(acct.codes);
-  for (const id of ids) codes.add(await freeCode(acct.uid, id));
+// how many are used in period k: the account's codes as last read, and this browser's files
+async function freeUsed(st, k) {
+  const here = hereIn(st, k);
+  if (!st.acct) return here.length;
+  const codes = new Set(acctIn(st.acct, k));
+  for (const id of here) codes.add(await freeCode(st.acct.uid, id));
   return codes.size;
 }
 
@@ -234,7 +280,7 @@ async function freeCall(getToken, slot = '', body) {
       const v = await r.json().catch(() => null);
       const slots = {};
       // (a slot with anything else in it still counts as taken)
-      if (body === undefined && v && typeof v === 'object') for (const [k, c] of Object.entries(v)) if (/^s1?[0-9]$/.test(k)) slots[k] = String(c);
+      if (body === undefined && v && typeof v === 'object') for (const [k, c] of Object.entries(v)) if (SLOT.test(k)) slots[k] = String(c);
       return { uid: t.uid, slots };
     }
     let msg = '';
@@ -245,16 +291,17 @@ async function freeCall(getToken, slot = '', body) {
     throw freeError(/permission/i.test(msg) ? 'denied' : 'server', msg || `error ${r.status}`);
   }
 }
-// Put a code in the first empty slot. A slot another browser filled meanwhile is turned
-// down: read the list again and take the next. Gives the list after, or null (all full).
-async function claimSlot(getToken, slots, code) {
+// Put a code in the first empty slot of period k. A slot another browser filled meanwhile
+// is turned down: read the list again and take the next. Gives the list after, or null
+// (the period's slots are all full). A code already in any slot needs none.
+async function claimSlot(getToken, slots, code, k = '') {
   for (let tries = 0; tries < 5; tries++) {
     if (Object.values(slots).includes(code)) return slots;
-    const k = [...Array(FREE_MAX).keys()].find((i) => !(`s${i}` in slots));
-    if (k == null) return null;
+    const i = [...Array(FREE_MAX).keys()].find((n) => !(`${k}s${n}` in slots));
+    if (i == null) return null;
     try {
-      await freeCall(getToken, `s${k}`, code);
-      return { ...slots, [`s${k}`]: code };
+      await freeCall(getToken, `${k}s${i}`, code);
+      return { ...slots, [`${k}s${i}`]: code };
     } catch (e) {
       if (e.code !== 'denied') throw e;
       slots = (await freeCall(getToken)).slots;
@@ -262,49 +309,54 @@ async function claimSlot(getToken, slots, code) {
   }
   throw freeError('server', 'the free reviews kept changing');
 }
-// Read the account's list and give it this browser's files it hasn't got yet, while there
-// is room: { uid, slots, ids } (ids: this browser's, none when they were another account's).
-async function freeOnAccount(getToken, total, st) {
+// Read the account's list and give it the files this browser took in period k that it
+// hasn't got yet, while there is room: { uid, slots, ids, month } (ids, month: this
+// browser's, none when they were another account's).
+async function freeOnAccount(getToken, total, st, k) {
   let { uid, slots } = await freeCall(getToken);
-  const ids = !st.acct || st.acct.uid === uid ? st.ids : [];
-  for (const x of ids) {
-    if (Object.keys(slots).length >= total) break;
-    slots = (await claimSlot(getToken, slots, await freeCode(uid, x))) || slots;
+  const mine = !st.acct || st.acct.uid === uid;
+  for (const x of mine ? hereIn(st, k) : []) {
+    if (periodCodes(slots, k).length >= total) break;
+    slots = (await claimSlot(getToken, slots, await freeCode(uid, x), k)) || slots;
   }
-  return { uid, slots, ids };
+  return { uid, slots, ids: mine ? st.ids : [], month: mine ? st.month : null };
 }
+// the account's list as kept here
+const acctOf = (a, k) => ({ uid: a.uid, codes: Object.values(a.slots).filter(isCode).slice(-KEEP), k, used: periodCodes(a.slots, k).filter(isCode) });
 
-// A file opening for review uses one of the `total` free reviews: 'had' (it has one
-// already), 'new' (it took one now) or false (they're all used). getToken: the live notes'
-// session, for the account's count; without it, or when the database can't be reached or
-// turns it down, this browser's copy decides.
+// A file opening for review uses one of the `total` free reviews (this month's, with
+// freeMonthly): 'had' (it has one already, from any month), 'new' (it took one now) or
+// false (they're all used). getToken: the live notes' session, for the account's count;
+// without it, or when the database can't be reached or turns it down, this browser's copy
+// decides.
 export async function useFreeReview(id, total, getToken = null) {
   if (!okId(id)) return false;
+  const k = freePeriod(await pricing());
   const st = await freeStored();
   if (st.ids.includes(id)) return 'had';
   if (st.acct && st.acct.codes.includes(await freeCode(st.acct.uid, id))) {
-    await saveFree(st, [...st.ids, id], st.acct);
+    await saveFree(st, [...st.ids, id], st.acct, st.month);
     return 'had';
   }
   if (getToken) {
     try {
-      const a = await freeOnAccount(getToken, total, st);
+      const a = await freeOnAccount(getToken, total, st, k);
       const code = await freeCode(a.uid, id);
       let got = false;
       if (Object.values(a.slots).includes(code)) got = 'had';
-      else if (Object.keys(a.slots).length < total) {
-        const next = await claimSlot(getToken, a.slots, code);
+      else if (periodCodes(a.slots, k).length < total) {
+        const next = await claimSlot(getToken, a.slots, code, k);
         if (next) {
           a.slots = next;
           got = 'new';
         }
       }
-      await saveFree(st, got ? [...a.ids, id] : a.ids, { uid: a.uid, codes: Object.values(a.slots) });
+      await saveFree(st, got ? [...a.ids, id] : a.ids, acctOf(a, k), got === 'new' ? withId(a.month, k, id) : a.month);
       return got;
     } catch {}
   }
-  if ((await freeUsed(st)) >= total) return false;
-  await saveFree(st, [...st.ids, id], st.acct);
+  if ((await freeUsed(st, k)) >= total) return false;
+  await saveFree(st, [...st.ids, id], st.acct, withId(st.month, k, id));
   return 'new';
 }
 
@@ -313,12 +365,12 @@ export async function useFreeReview(id, total, getToken = null) {
 export async function refreshFreeReviews(getToken) {
   const p = await pricing();
   if (!(p.freeReviews > 0) || !getToken) return;
+  const k = freePeriod(p);
   const st = await freeStored();
   try {
-    const a = await freeOnAccount(getToken, p.freeReviews, st);
-    const codes = Object.values(a.slots);
-    const same = st.acct?.uid === a.uid && st.acct.codes.length === codes.length && codes.every((c) => st.acct.codes.includes(c)) && a.ids.length === st.ids.length;
-    if (!same) await saveFree(st, a.ids, { uid: a.uid, codes });
+    const a = await freeOnAccount(getToken, p.freeReviews, st, k);
+    const acct = acctOf(a, k);
+    if (JSON.stringify([a.ids, a.month, acct]) !== JSON.stringify([st.ids, st.month, st.acct])) await saveFree(st, a.ids, acct, a.month);
   } catch {}
 }
 
@@ -389,14 +441,16 @@ export async function licenseStatus() {
   // sees the plans)
   const freeOn = state === 'start' && !license?.key && p.freeReviews > 0;
   const fst = freeOn ? await freeStored() : { ids: [], acct: null };
-  const used = freeOn ? Math.min(await freeUsed(fst), p.freeReviews) : 0;
+  const used = freeOn ? Math.min(await freeUsed(fst, freePeriod(p)), p.freeReviews) : 0;
+  const monthly = !!p.freeMonthly;
   return {
     state,
     pricing: p,
     trialDays: p.trialDays,
     daysLeft: t.daysLeft,
     day: t.day,
-    free: { on: freeOn, total: p.freeReviews, used, left: freeOn ? p.freeReviews - used : 0, ids: fst.ids },
+    // monthly: a month's free reviews, back on `again` (the 1st of next month)
+    free: { on: freeOn, total: p.freeReviews, used, left: freeOn ? p.freeReviews - used : 0, ids: fst.ids, monthly, again: monthly ? freeAgainAt() : null },
     license: license?.key
       ? { masked: maskKey(license.key), valid: license.valid !== false, activatedAt: license.activatedAt || null, plan: license.plan || null, offAt: license.offAt || null }
       : null,

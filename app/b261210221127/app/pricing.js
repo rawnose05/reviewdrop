@@ -16,7 +16,13 @@ const freeWhat = (st) => (st.trialDays === 7 ? 'free week' : 'free trial');
 const planName = (plan) => (plan?.per === 'year' ? 'Yearly' : 'Monthly');
 const each = (per) => (per === 'year' ? 'a year' : 'a month');
 // A trial to start at Dodo's checkout (no key here, never had one): the button says so.
-const trialToStart = (st) => st.state === 'start' && !st.license;
+// trialDays 0: no trial, the plans subscribe at once.
+const trialToStart = (st) => st.state === 'start' && !st.license && st.trialDays > 0;
+// free reviews: "3 free reviews", and " this month" for a month's
+const reviews = (n) => `${n} free ${n === 1 ? 'review' : 'reviews'}`;
+const thisMonth = (free) => (free?.monthly ? ' this month' : '');
+// the day a month's free reviews come back ("1 Jan")
+const againOn = (free) => new Date(free.again).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 // the day a trial started now ends, as Dodo's checkout says it ("from 17 Dec")
 const trialEnd = (st) => new Date(Date.now() + st.trialDays * 86_400_000).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 // the launch code, when it is for this plan (or any) and its plan can be bought
@@ -180,6 +186,23 @@ function noteCard(st, { file } = {}) {
     ic = 'lock';
     title = `Your ${freeWhat(st)} is over`;
     text = `${file?.name ? `“${file.name}” is yours. ` : ''}Pick a plan to keep reviewing your own files.${p.freeReviewers ? ' Files people send you stay free.' : ''}`;
+  } else if (st.state === 'start' && !(st.trialDays > 0)) {
+    // no trial: a plan unlocks at once. Before it, the free reviews (a month's, or once)
+    const people = p.freeReviewers ? ' Files people send you stay free.' : '';
+    const free = st.free?.on ? st.free : null;
+    if (free?.left > 0) {
+      ic = 'bolt';
+      title = `${reviews(free.left)} left${thisMonth(free)}`;
+      text = `${free.monthly ? `Review ${free.total} of your own files free every month` : free.total === 1 ? 'Your first review is free' : `Your first ${free.total} reviews are free`}, no card needed. For unlimited reviews, pick a plan.${people}`;
+    } else if (free) {
+      ic = 'bell';
+      title = free.monthly ? `This month’s ${reviews(free.total)} are used` : free.total === 1 ? 'Your free review is used' : `Your ${reviews(free.total)} are used`;
+      text = `${file?.name ? `To review “${file.name}” now, pick a plan.` : 'Pick a plan to review more of your own files.'} ${free.monthly ? `The ones you reviewed free still open free, and ${free.total} more come on ${againOn(free)}.` : free.total === 1 ? 'The file you reviewed still opens free.' : `The ${free.total} you reviewed still open free.`}${people}`;
+    } else {
+      ic = 'bolt';
+      title = 'Unlimited reviews';
+      text = `${file?.name ? `“${file.name}” is yours: pick a plan to review it. ` : ''}Review all your own files, as many as you like. Cancel anytime.${people}`;
+    }
   } else if (st.state === 'start') {
     // the trial is Dodo's: it starts at checkout, with a card, and bills when it ends.
     // Dodo gives each person one trial per plan ("Prevent trial misuse"): someone who had
@@ -330,14 +353,16 @@ export function trialChip(app) {
   const st = app.lic;
   if (st?.state === 'off')
     return h('button', { type: 'button', class: 'chip trial-chip', title: 'ReviewDrop is free for now: see the plans', onClick: () => openPricing(app) }, icon('bolt', 13), h('span', null, 'Free for now'));
-  // free reviews before the trial: how many are left, then the trial, one click away
+  // free reviews before a plan (or the trial): how many are left, then the plans, one
+  // click away
   if (st?.free?.on && app.locked) {
     const left = st.free.left;
+    const used = st.free.monthly ? 'This month’s free reviews are used' : 'Your free reviews are used';
     return h(
       'button',
-      { type: 'button', class: `chip trial-chip${left <= 1 ? ' soon' : ''}`, title: left ? 'Your free reviews: see the plans' : 'Your free reviews are used: see the plans', onClick: () => openPricing(app) },
+      { type: 'button', class: `chip trial-chip${left <= 1 ? ' soon' : ''}`, title: left ? `Your free reviews${thisMonth(st.free)}: see the plans` : `${used}: see the plans`, onClick: () => openPricing(app) },
       icon(left ? 'bolt' : 'bell', 13),
-      h('span', null, left ? `${left} free ${left === 1 ? 'review' : 'reviews'} left` : 'Start free trial')
+      h('span', null, left ? `${reviews(left)} left` : st.trialDays > 0 ? 'Start free trial' : 'Get unlimited')
     );
   }
   if (st?.state !== 'trial') return null;
@@ -354,7 +379,7 @@ export function planMenuItem(app) {
   const st = app.lic;
   if (!st) return null;
   const mine = st.license?.plan && st.pricing.plans.find((x) => x.id === st.license.plan);
-  const hint = st.state === 'licensed' ? (mine ? planName(mine) : 'Unlocked') : st.state === 'trial' ? daysText(st) : st.state === 'off' ? 'Free for now' : st.state === 'start' ? (st.license ? 'Not active' : st.free?.on && st.free.left ? `${st.free.left} free review${st.free.left === 1 ? '' : 's'}` : 'Free trial') : 'Trial over';
+  const hint = st.state === 'licensed' ? (mine ? planName(mine) : 'Unlocked') : st.state === 'trial' ? daysText(st) : st.state === 'off' ? 'Free for now' : st.state === 'start' ? (st.license ? 'Not active' : st.free?.on && st.free.left ? `${st.free.left} free${st.free.monthly ? ' this month' : ` review${st.free.left === 1 ? '' : 's'}`}` : st.trialDays > 0 ? 'Free trial' : 'See plans') : 'Trial over';
   return { label: 'Plan and license', icon: 'key', hint, onClick: () => openPricing(app) };
 }
 
@@ -408,7 +433,7 @@ export class PaywallView {
         h('span', { class: 'row-end' }, icon('chevronRight', 14))
       );
     const rows = [];
-    if (app.freeMode) rows.push(row('home', 'Back to your files', st.free.used === 1 ? 'The file you reviewed free still opens' : `The ${st.free.used} you reviewed free still open`, () => app.go('#/')));
+    if (app.freeMode) rows.push(row('home', 'Back to your files', st.free.monthly ? 'The files you reviewed free still open' : st.free.used === 1 ? 'The file you reviewed free still opens' : `The ${st.free.used} you reviewed free still open`, () => app.go('#/')));
     if (st.pricing.freeReviewers && app.account) rows.push(row('folderShared', 'Files people send you stay free', 'Open their review link, or find the file in Shared with me', () => app.go('#/f/shared')));
     return rows.length ? h('div', { class: 'rows' }, rows) : null;
   }

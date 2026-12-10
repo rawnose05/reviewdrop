@@ -179,7 +179,8 @@ class App {
     if (got === 'new') {
       const st = await this.updateLicense();
       const n = Math.min(st?.free?.used || total, total);
-      toast(n >= total ? `Your last free review (${n} of ${total}). This file stays free to reopen.` : `Free review ${n} of ${total}. This file stays free to reopen.`, { kind: 'ok' });
+      const month = st?.free?.monthly ? ' this month' : '';
+      toast(n >= total ? `Your last free review${month} (${n} of ${total}). This file stays free to reopen.` : `Free review ${n} of ${total}${month}. This file stays free to reopen.`, { kind: 'ok' });
     }
     return !got;
   }

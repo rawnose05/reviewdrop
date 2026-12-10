@@ -188,6 +188,8 @@ async function stream(event, url, rel) {
   // browser reads only what it needs and cancels on seek (request.signal).
   const range = event.request.headers.get('range');
   const m = /^bytes=(\d+)-(\d*)$/.exec(range || '');
+  // `dl=<name>`: a download (the review's Download button), saved under that name
+  const dl = url.searchParams.get('dl');
   const key = copyKey(fileId, revId || url.searchParams.get('h'));
   const copies = await copiesOf(key);
   const target = (g) =>
@@ -219,6 +221,7 @@ async function stream(event, url, rel) {
       const body = stitched({ key, copies, a, end, drive, entry, signal: event.request.signal });
       const out = new Headers({ 'Content-Type': c.mime || 'application/octet-stream', 'Content-Length': String(end - a + 1), 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' });
       if (range) out.set('Content-Range', `bytes ${a}-${end}/${size}`);
+      if (dl) out.set('Content-Disposition', attachment(dl));
       if (devMode) record(entry, range ? 206 : 200, out);
       return new Response(body, { status: range ? 206 : 200, headers: out });
     }
@@ -258,6 +261,7 @@ async function stream(event, url, rel) {
   }
   out.set('Accept-Ranges', 'bytes');
   out.set('Cache-Control', 'no-store');
+  if (dl) out.set('Content-Disposition', attachment(dl));
   if (g.dev) record(entry, res.status, out);
   // Drive's answer, read on from the copy wherever a copy has the next part: worked out
   // from where the answer starts and ends (the whole file when no Range was asked for)
@@ -267,6 +271,14 @@ async function stream(event, url, rel) {
   if (!span || !res.body) return new Response(res.body, { status: res.status, statusText: res.statusText, headers: out });
   const body = stitched({ key, copies, a: span[0], end: span[1], first: res, drive, entry, signal: event.request.signal });
   return new Response(body, { status: res.status, statusText: res.statusText, headers: out });
+}
+
+// "Save as" for a download: the name as UTF-8 (RFC 6266), and a plain one for old browsers
+function attachment(name) {
+  const clean = String(name).replace(/[\u0000-\u001f"\\/]+/g, '_').slice(0, 180) || 'download';
+  const plain = clean.replace(/[^\x20-\x7e]/g, '_');
+  const utf = encodeURIComponent(clean).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `attachment; filename="${plain}"; filename*=UTF-8''${utf}`;
 }
 
 // what was asked and where the bytes came from, for the tests (fake Drive only; the

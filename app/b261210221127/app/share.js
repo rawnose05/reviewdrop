@@ -5,10 +5,10 @@
 import { h, btn, dialog, toast, avatar, copyText, icon } from './ui.js';
 import { reviewLink } from '../lib/config.js';
 
-// the review link opens it in their ReviewDrop, or shows them how to add it
+// the review link opens it in ReviewDrop, on the website: free for them, they only sign in with Google
 const defaultMessage = (file, isFolder, link) =>
   link
-    ? `Here’s ${isFolder ? 'the folder ' : ''}“${file.name}” for your review:\n${link}\n\nThe link opens it in ReviewDrop, so you can leave notes right on the frames. If you don’t have ReviewDrop yet, the page shows you how to add it to Chrome or Brave.`
+    ? `Here’s ${isFolder ? 'the folder ' : ''}“${file.name}” for your review:\n${link}\n\nThe link opens it in ReviewDrop, so you can leave notes right on the frames. It’s free for you: just sign in with your Google account.`
     : `Here’s ${isFolder ? 'the folder ' : ''}“${file.name}” for your review.`;
 
 const ROLES = [
@@ -195,7 +195,7 @@ const WHY_LINK = {
   owner: 'Only the owner can add people to this file. Send its review link: it opens in ReviewDrop for anyone who can see the file.',
 };
 const linkMessage = (file, link) =>
-  `Have a look at “${file.name}”:\n${link}\n\nThe link opens it in ReviewDrop, so you can leave notes right on the frames. If you don’t have ReviewDrop yet, the page shows you how to add it to Chrome or Brave.`;
+  `Have a look at “${file.name}”:\n${link}\n\nThe link opens it in ReviewDrop, so you can leave notes right on the frames. It’s free for you: just sign in with your Google account.`;
 const MAX_URL = 7000; // longer Gmail draft links can fail: the notes then go on the clipboard
 
 // opts.link: the file's review link (none for a file on this computer); opts.count 0
