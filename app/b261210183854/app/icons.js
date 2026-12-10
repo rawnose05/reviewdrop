@@ -3,6 +3,8 @@
 const F = 'fill="currentColor" stroke="none"';
 
 export const ICONS = {
+  // ReviewDrop's mark (tools/brand_mark.py)
+  logo: `<path fill-rule="evenodd" d="M8 .6L12.4 7.12A5.31 5.31 0 1 1 3.6 7.12ZM7.07 7.97L9.81 9.52A.55 .55 0 0 1 9.81 10.48L7.07 12.03A.55 .55 0 0 1 6.25 11.55L6.25 8.45A.55 .55 0 0 1 7.07 7.97Z" ${F}/>`,
   play: `<path d="M5.2 3.4v9.2a.6.6 0 0 0 .92.5l7.1-4.6a.6.6 0 0 0 0-1L6.12 2.9a.6.6 0 0 0-.92.5z" ${F}/>`,
   pause: `<rect x="4" y="3" width="2.7" height="10" rx=".7" ${F}/><rect x="9.3" y="3" width="2.7" height="10" rx=".7" ${F}/>`,
   stepBack: `<path d="M12 3.9v8.2L6.2 8z" ${F}/><path d="M4.3 3.9v8.2"/>`,

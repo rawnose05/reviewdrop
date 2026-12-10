@@ -145,7 +145,7 @@ export const DEFAULT_SETTINGS = {
   mediaOnly: true, // hide non-media files in folders
   pollSeconds: 15,
   notify: true, // desktop alerts for new comments, approvals and versions
-  smooth: true, // copy videos up to 1 GB to this computer while open, for smooth playback
+  smooth: true, // copy the open video to this computer in parts (4K too), for smooth playback
   localName: 'You',
   sort: 'time',
   view: 'grid',

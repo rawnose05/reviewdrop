@@ -9,6 +9,18 @@
 import { h, btn, icon, toast, confirmDialog } from './ui.js';
 import { forgetToken } from '../lib/drive.js';
 import { wholeDriveApproved } from '../lib/license.js';
+import { WEB } from '../lib/platform.js';
+
+// On the website "Show my whole Drive" is offered only once Google has approved ReviewDrop
+// for whole-Drive access: until then Google answers it with its "hasn't verified this app"
+// screen. People link their Drive by choosing files in Google's picker instead, which
+// Google doesn't warn about (the add-on keeps offering it, with the warning explained).
+export const wholeOffered = (app) => !WEB || !!app?.lic?.pricing?.wholeDriveApproved;
+
+// "Link your Google Drive" / "Add from Google Drive": several files at once; folders open
+// in the picker but aren't picked themselves (a picked folder gives ReviewDrop none of the
+// files in it).
+export const LINK_PICK = { multi: true, folders: false, title: 'Choose videos to review' };
 
 // "Show my whole Drive": the extra Google permission (connectWholeDrive in lib/auth.js),
 // after which every list shows all of Drive. Until Google has approved ReviewDrop for it,
@@ -116,7 +128,7 @@ export function accessPanel(app, { id, kind = 'file', name = '', onPicked }) {
   const who = app.account?.email;
   // or open everything at once: the screen showing this panel opens the item then
   // (its onDriveAccess)
-  const whole = h('button', { type: 'button', class: 'linkbtn access-alt', onClick: () => showWholeDrive(app, { go: null }) }, 'Or show your whole Drive');
+  const whole = wholeOffered(app) ? h('button', { type: 'button', class: 'linkbtn access-alt', onClick: () => showWholeDrive(app, { go: null }) }, 'Or show your whole Drive') : null;
   const el = h(
     'div',
     { class: 'access' },
