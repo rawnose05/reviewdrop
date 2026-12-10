@@ -17,7 +17,9 @@
 <title>ReviewDrop support</title>
 <link rel="icon" href="icon128.png">
 <link rel="stylesheet" href="site.css">
-<script>document.documentElement.classList.add('js');</script>
+<!-- the first lines settling in (html.js) are for people; automated visitors (crawlers, and checkers such as
+     Google's sign-in branding review) get the whole page at once -->
+<script>if (!(navigator.webdriver || /bot|crawl|spider|google|headless|lighthouse/i.test(navigator.userAgent))) document.documentElement.classList.add('js');</script>
 <style>
   .mailcard { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 20px; }
   .mailcard p { margin: 0; }

@@ -19,7 +19,9 @@
 <link rel="icon" href="icon128.png">
 <link rel="preload" href="fonts/DMSans.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="site.css">
-<script>document.documentElement.classList.add('js');</script>
+<!-- the scroll-in animations (html.js) are for people; automated visitors (crawlers, and checkers such as
+     Google's sign-in branding review) get the whole page at once -->
+<script>if (!(navigator.webdriver || /bot|crawl|spider|google|headless|lighthouse/i.test(navigator.userAgent))) document.documentElement.classList.add('js');</script>
 <script>
 // "Sign in" only for people who aren't signed in. ReviewDrop leaves a mark here when you
 // sign in or out (read before the page draws), and keeps the sign-in itself in this site's
@@ -63,6 +65,8 @@
   .hero-fine { margin-top: 16px; font-size: 14px; color: rgba(255, 255, 255, 0.7); }
   .hero-code { margin-top: 6px; }
   .hero-code b { color: #fff; font-weight: 700; }
+  .hero-safe { margin-top: 6px; }
+  .hero-safe a { color: #fff; text-underline-offset: 3px; }
   .hero-foot { display: flex; }
   .hero-tab {
     position: relative; margin: 0; padding: 0 30px 22px max(24px, calc((100% - 1180px) / 2));
@@ -389,8 +393,9 @@
         <a class="cta" href="app/">Open ReviewDrop <svg class="arrow" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
         <a class="quiet-link" href="#features">See what it does</a>
       </div>
-      <p class="hero-fine in6" id="price-line">Free for now. Sign in with your Google account.</p>
+      <p class="hero-fine in6" id="price-line">Free to try, no card needed.</p>
       <p class="hero-fine hero-code in6" id="promo-line" hidden></p>
+      <p class="hero-fine hero-safe in6">ReviewDrop gets only the Drive files you choose. <a href="privacy.html">Privacy policy</a></p>
     </div>
 
     <div class="in-demo">
@@ -635,7 +640,7 @@
       ? free
         ? `First ${free === 1 ? 'review' : `${free} reviews`} free, no card. Then a ${days}-day free trial (one per person), and ${prices} after it. Cancel anytime.`
         : `${days}-day free trial (one per person), then ${prices}. Cancel anytime.`
-      : `Free for ${days} days, then ${m.price} a ${m.per}. Sign in with your Google account.`;
+      : `Free for ${days} days, then ${m.price} a ${m.per}.`;
     const c = p.promo;
     if (c && /^[A-Z0-9]{3,32}$/.test(c.code || '') && typeof c.text === 'string' && c.text.length <= 90 && (!c.plan || open.some((x) => x.id === c.plan))) {
       // text only: nothing from the file becomes HTML
