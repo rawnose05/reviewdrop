@@ -7,7 +7,7 @@
 // the corner shape is ReviewDrop's own: a drip with a falling drop.
 import { h, btn, icon, dialog, toast, confirmDialog } from './ui.js';
 import { brandMark, accountButton } from './home.js';
-import { checkoutUrl, activateKey, removeLicense, recheckLicense, openPlans, perMonth, yearlySaving } from '../lib/license.js';
+import { checkoutUrl, activateKey, removeLicense, recheckLicense, refreshPricing, openPlans, perMonth, yearlySaving } from '../lib/license.js';
 import { SITE } from '../lib/config.js';
 
 const PRIVACY = `${SITE}privacy`;
@@ -175,18 +175,31 @@ function noteCard(st, { file } = {}) {
   } else if (st.state === 'off') {
     ic = 'bolt';
     title = 'Free for now';
-    text = `All of ReviewDrop is free until plans open. Your ${st.trialDays} free days start then, no card needed.`;
+    text = p.trialAtCheckout ? 'All of ReviewDrop is free until plans open.' : `All of ReviewDrop is free until plans open. Your ${st.trialDays} free days start then, no card needed.`;
   } else if (st.state === 'expired') {
     ic = 'lock';
     title = `Your ${freeWhat(st)} is over`;
     text = `${file?.name ? `“${file.name}” is yours. ` : ''}Pick a plan to keep reviewing your own files.${p.freeReviewers ? ' Files people send you stay free.' : ''}`;
   } else if (st.state === 'start') {
-    // the trial is Dodo's: it starts at checkout, with a card, and bills when it ends
-    ic = 'bell';
-    title = 'A stress-free trial';
+    // the trial is Dodo's: it starts at checkout, with a card, and bills when it ends.
     // Dodo gives each person one trial per plan ("Prevent trial misuse"): someone who had
     // one pays at checkout
-    text = `${file?.name ? `“${file.name}” is yours: start your trial to review it. ` : ''}${st.trialDays} days free, one trial per person. Nothing is charged before ${trialEnd(st)}, and you can cancel anytime until then.${p.freeReviewers ? ' Files people send you stay free.' : ''}`;
+    const trial = `${st.trialDays} days free, one trial per person. Nothing is charged before ${trialEnd(st)}, and you can cancel anytime until then.${p.freeReviewers ? ' Files people send you stay free.' : ''}`;
+    const free = st.free?.on ? st.free : null;
+    if (free?.left > 0) {
+      // before it, the first few of your own files open free, no card
+      ic = 'bolt';
+      title = `${free.left} free ${free.left === 1 ? 'review' : 'reviews'} left`;
+      text = `${free.total === 1 ? 'Your first review is free' : `Your first ${free.total} reviews are free`}, no card needed. After that, start your ${st.trialDays}-day free trial (one per person) or pick a plan.${p.freeReviewers ? ' Files people send you stay free.' : ''}`;
+    } else if (free) {
+      ic = 'bell';
+      title = free.total === 1 ? 'Your free review is used' : `Your ${free.total} free reviews are used`;
+      text = `${file?.name ? `To review “${file.name}”, start your free trial.` : 'Start your free trial to review more of your own files.'} ${free.total === 1 ? 'The file you reviewed still opens free.' : `The ${free.total} you reviewed still open free.`} ${trial}`;
+    } else {
+      ic = 'bell';
+      title = 'A stress-free trial';
+      text = `${file?.name ? `“${file.name}” is yours: start your trial to review it. ` : ''}${trial}`;
+    }
   } else {
     ic = 'bell';
     title = 'A stress-free trial';
@@ -294,10 +307,16 @@ export function planCard(app, st, { where = 'dialog', close, file } = {}) {
   return h('div', { class: `pw pw-${where}` }, parts);
 }
 
-// The plans as a dialog, from the trial chip or the account menu.
+// The plans as a dialog, from the trial chip or the account menu. The price list is read
+// again first when it's over a minute old (plans may have opened, a code changed), waiting
+// a moment at most.
 export async function openPricing(app) {
+  const wasWall = app.view instanceof PaywallView;
+  await Promise.race([refreshPricing({ maxAge: 60_000 }).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
   const st = await app.updateLicense();
   if (!st) return null;
+  // the plans opened just now: they fill the screen in place of your own files already
+  if (!wasWall && app.view instanceof PaywallView) return null;
   let d = null;
   const close = () => d?.close();
   d = dialog({ title: 'ReviewDrop plans', body: planCard(app, st, { where: 'dialog', close }), head: false, cls: 'plans', width: 440, onClose: () => app.planOpen === close && (app.planOpen = null) });
@@ -311,6 +330,16 @@ export function trialChip(app) {
   const st = app.lic;
   if (st?.state === 'off')
     return h('button', { type: 'button', class: 'chip trial-chip', title: 'ReviewDrop is free for now: see the plans', onClick: () => openPricing(app) }, icon('bolt', 13), h('span', null, 'Free for now'));
+  // free reviews before the trial: how many are left, then the trial, one click away
+  if (st?.free?.on && app.locked) {
+    const left = st.free.left;
+    return h(
+      'button',
+      { type: 'button', class: `chip trial-chip${left <= 1 ? ' soon' : ''}`, title: left ? 'Your free reviews: see the plans' : 'Your free reviews are used: see the plans', onClick: () => openPricing(app) },
+      icon(left ? 'bolt' : 'bell', 13),
+      h('span', null, left ? `${left} free ${left === 1 ? 'review' : 'reviews'} left` : 'Start free trial')
+    );
+  }
   if (st?.state !== 'trial') return null;
   return h(
     'button',
@@ -325,7 +354,7 @@ export function planMenuItem(app) {
   const st = app.lic;
   if (!st) return null;
   const mine = st.license?.plan && st.pricing.plans.find((x) => x.id === st.license.plan);
-  const hint = st.state === 'licensed' ? (mine ? planName(mine) : 'Unlocked') : st.state === 'trial' ? daysText(st) : st.state === 'off' ? 'Free for now' : st.state === 'start' ? (st.license ? 'Not active' : 'Free trial') : 'Trial over';
+  const hint = st.state === 'licensed' ? (mine ? planName(mine) : 'Unlocked') : st.state === 'trial' ? daysText(st) : st.state === 'off' ? 'Free for now' : st.state === 'start' ? (st.license ? 'Not active' : st.free?.on && st.free.left ? `${st.free.left} free review${st.free.left === 1 ? '' : 's'}` : 'Free trial') : 'Trial over';
   return { label: 'Plan and license', icon: 'key', hint, onClick: () => openPricing(app) };
 }
 
@@ -339,9 +368,20 @@ export class PaywallView {
     this.el = h('div', { class: 'view' });
   }
   mount() {
+    this.render();
+    // the price list, read again when it's over a minute old; a change draws this again
+    refreshPricing({ maxAge: 60_000 }).catch(() => {});
+  }
+  // the license or the price list changed while this screen was open, with the same state:
+  // draw it again only when the prices themselves changed (keeps the chosen plan otherwise)
+  onLicense(st) {
+    if (JSON.stringify(st?.pricing) !== this.drawn) this.render();
+  }
+  render() {
     const app = this.app;
     const st = app.lic;
-    this.el.append(
+    this.drawn = JSON.stringify(st.pricing);
+    this.el.replaceChildren(
       h('header', { class: 'topbar' }, h('div', { class: 'brand' }, brandMark(), h('span', { class: 'brand-name' }, 'ReviewDrop')), app.account ? accountButton(app) : null),
       h(
         'div',
@@ -350,21 +390,26 @@ export class PaywallView {
           'div',
           { class: 'paywall' },
           planCard(app, st, { where: 'wall', file: this.file }),
-          st.pricing.freeReviewers && app.account
-            ? h(
-                'div',
-                { class: 'rows' },
-                h(
-                  'button',
-                  { type: 'button', class: 'row', onClick: () => app.go('#/f/shared') },
-                  h('span', { class: 'row-ic' }, icon('folderShared', 15)),
-                  h('span', { class: 'row-main' }, h('div', { class: 'row-title' }, 'Files people send you stay free'), h('div', { class: 'row-sub' }, 'Open their review link, or find the file in Shared with me')),
-                  h('span', { class: 'row-end' }, icon('chevronRight', 14))
-                )
-              )
-            : null
+          this.rows(st)
         )
       )
     );
+  }
+  // Ways on that stay free: back to your files (with free reviews, the ones you reviewed
+  // still open), and the files people send you.
+  rows(st) {
+    const app = this.app;
+    const row = (ic, title, sub, onClick) =>
+      h(
+        'button',
+        { type: 'button', class: 'row', onClick },
+        h('span', { class: 'row-ic' }, icon(ic, 15)),
+        h('span', { class: 'row-main' }, h('div', { class: 'row-title' }, title), h('div', { class: 'row-sub' }, sub)),
+        h('span', { class: 'row-end' }, icon('chevronRight', 14))
+      );
+    const rows = [];
+    if (app.freeMode) rows.push(row('home', 'Back to your files', st.free.used === 1 ? 'The file you reviewed free still opens' : `The ${st.free.used} you reviewed free still open`, () => app.go('#/')));
+    if (st.pricing.freeReviewers && app.account) rows.push(row('folderShared', 'Files people send you stay free', 'Open their review link, or find the file in Shared with me', () => app.go('#/f/shared')));
+    return rows.length ? h('div', { class: 'rows' }, rows) : null;
   }
 }

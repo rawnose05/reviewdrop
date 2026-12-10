@@ -31,7 +31,7 @@ import { PRICING, endpoints } from './config.js';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
-const CACHE_MS = 6 * HOUR;
+const CACHE_MS = HOUR; // the site's pricing.json, read again at least this often
 const CHECKOUT = /^https:\/\/(test\.)?checkout\.dodopayments\.com\/buy\/pdt_[\w-]{4,80}$/;
 const LOCAL_CHECKOUT = /^http:\/\/127\.0\.0\.1:\d{2,5}\/buy\/pdt_[\w-]{4,80}$/; // tests: the fake Dodo
 const PORTAL = /^https:\/\/(test\.)?customer\.dodopayments\.com\/login\/[\w-]{4,80}$/;
@@ -86,6 +86,7 @@ export function cleanPricing(raw, { dev = false } = {}) {
   if (typeof raw.trialAtCheckout === 'boolean') p.trialAtCheckout = raw.trialAtCheckout;
   if ('promo' in raw) p.promo = cleanPromo(raw.promo);
   if (typeof raw.freeReviewers === 'boolean') p.freeReviewers = raw.freeReviewers;
+  if (Number.isInteger(raw.freeReviews) && raw.freeReviews >= 0 && raw.freeReviews <= FREE_MAX) p.freeReviews = raw.freeReviews;
   if (typeof raw.wholeDriveApproved === 'boolean') p.wholeDriveApproved = raw.wholeDriveApproved;
   return p;
 }
@@ -153,6 +154,38 @@ export function trialMath({ start, now, last = 0 }, trialDays) {
   };
 }
 
+// ------------------------------------------------------------------ free reviews
+// Before a trial or a plan (Dodo's trial, started at checkout), the first few of your own
+// files open for review free (pricing `freeReviews`). The files that used one are kept in
+// local and sync storage under `freeReviews` ({ ids: [...] }, oldest first); either copy
+// counts, and a file on the list opens again free.
+const FREE_KEY = 'freeReviews';
+const FREE_MAX = 20;
+export async function freeReviewIds() {
+  const [l, s] = await Promise.all([
+    chrome.storage.local.get(FREE_KEY).then((r) => r[FREE_KEY], () => null),
+    chrome.storage.sync.get(FREE_KEY).then((r) => r[FREE_KEY], () => null),
+  ]);
+  const ids = [];
+  for (const x of [...(Array.isArray(l?.ids) ? l.ids : []), ...(Array.isArray(s?.ids) ? s.ids : [])]) {
+    if (typeof x === 'string' && x && x.length <= 300 && !ids.includes(x)) ids.push(x);
+  }
+  return ids.slice(0, FREE_MAX);
+}
+
+// A file opening for review uses one of the `total` free reviews: 'had' (it has one
+// already), 'new' (it took one now) or false (they're all used).
+export async function useFreeReview(id, total) {
+  if (!id || typeof id !== 'string') return false;
+  const ids = await freeReviewIds();
+  if (ids.includes(id)) return 'had';
+  if (ids.length >= total) return false;
+  ids.push(id);
+  await chrome.storage.local.set({ [FREE_KEY]: { ids } });
+  await chrome.storage.sync.set({ [FREE_KEY]: { ids } }).catch(() => {});
+  return 'new';
+}
+
 // ------------------------------------------------------------------ trial clock
 // The trial starts on the first run in this browser with pricing on, or earlier on
 // another computer with the same Chrome sync. Kept in local and sync storage under
@@ -183,12 +216,14 @@ export async function pricing() {
   return c?.url === ep.pricingUrl && c.data ? cleanPricing(c.data, { dev: ep.dev }) : { ...PRICING };
 }
 
-// Fetch pricing.json from the site: at most every 6 hours (an hour after a failure).
-export async function refreshPricing({ force = false } = {}) {
+// Fetch pricing.json from the site when the copy here is older than maxAge: an hour by
+// default (also after a failure), 5 minutes when ReviewDrop opens, a minute when the plans
+// open, so plans that just opened (or a new code) show up at once.
+export async function refreshPricing({ force = false, maxAge = CACHE_MS } = {}) {
   const ep = await endpoints();
   const { pricingCache: c } = await chrome.storage.local.get('pricingCache').catch(() => ({}));
   const same = c?.url === ep.pricingUrl;
-  if (!force && same && Date.now() - c.at < CACHE_MS) return;
+  if (!force && same && Date.now() - c.at < maxAge) return;
   let data = null;
   try {
     const r = await fetch(ep.pricingUrl, { cache: 'no-cache', credentials: 'omit', signal: AbortSignal.timeout(8000) });
@@ -197,8 +232,8 @@ export async function refreshPricing({ force = false } = {}) {
   if (data && typeof data === 'object' && !Array.isArray(data)) {
     await chrome.storage.local.set({ pricingCache: { url: ep.pricingUrl, at: Date.now(), data } });
   } else {
-    // keep what we had and look again in an hour
-    await chrome.storage.local.set({ pricingCache: { url: ep.pricingUrl, at: Date.now() - CACHE_MS + HOUR, data: same ? c.data || null : null } });
+    // keep what we had and look again later (in an hour, or when asked with a shorter maxAge)
+    await chrome.storage.local.set({ pricingCache: { url: ep.pricingUrl, at: Date.now(), data: same ? c.data || null : null } });
   }
 }
 
@@ -214,12 +249,17 @@ export async function licenseStatus() {
   const t = on && !p.trialAtCheckout ? trialMath(await trialClock(), p.trialDays) : { daysLeft: p.trialDays, day: 1, over: false };
   const has = !!license?.key && license.valid !== false;
   const state = has ? 'licensed' : !on ? 'off' : p.trialAtCheckout ? 'start' : t.over ? 'expired' : 'trial';
+  // free reviews: before a trial at checkout, never with a key here (a lapsed subscription
+  // sees the plans)
+  const freeOn = state === 'start' && !license?.key && p.freeReviews > 0;
+  const ids = freeOn ? await freeReviewIds() : [];
   return {
     state,
     pricing: p,
     trialDays: p.trialDays,
     daysLeft: t.daysLeft,
     day: t.day,
+    free: { on: freeOn, total: p.freeReviews, used: Math.min(ids.length, p.freeReviews), left: freeOn ? Math.max(0, p.freeReviews - ids.length) : 0, ids },
     license: license?.key
       ? { masked: maskKey(license.key), valid: license.valid !== false, activatedAt: license.activatedAt || null, plan: license.plan || null, offAt: license.offAt || null }
       : null,

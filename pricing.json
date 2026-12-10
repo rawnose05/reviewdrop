@@ -6,6 +6,7 @@
   "portal": "https://customer.dodopayments.com/login/bus_0Ne6iZvZN9IgGzbeTopDU",
   "trialDays": 7,
   "trialAtCheckout": true,
+  "freeReviews": 3,
   "promo": { "code": "50REVIEW", "text": "After the free week, your first month is free too (Monthly plan, first 50 people).", "plan": "monthly" },
   "freeReviewers": true
 }

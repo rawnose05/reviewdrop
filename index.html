@@ -598,9 +598,14 @@
     const days = Number.isInteger(p.trialDays) && p.trialDays > 0 ? p.trialDays : 7;
     const m = open.find((x) => x.per === 'month') || open[0];
     const y = open.find((x) => x.per === 'year' && x !== m);
-    // the trial on Dodo's checkout takes a card and bills when it ends
+    // the trial on Dodo's checkout takes a card and bills when it ends; before it, the first
+    // few of your own files review free, no card (`freeReviews`)
+    const free = Number.isInteger(p.freeReviews) && p.freeReviews > 0 && p.freeReviews <= 20 ? p.freeReviews : 0;
+    const prices = `${m.price} a ${m.per}${y ? ` or ${y.price} a year` : ''}`;
     document.getElementById('price-line').textContent = p.trialAtCheckout === true
-      ? `${days}-day free trial (one per person), then ${m.price} a ${m.per}${y ? ` or ${y.price} a year` : ''}. Cancel anytime.`
+      ? free
+        ? `First ${free === 1 ? 'review' : `${free} reviews`} free, no card. Then a ${days}-day free trial (one per person), and ${prices} after it. Cancel anytime.`
+        : `${days}-day free trial (one per person), then ${prices}. Cancel anytime.`
       : `Free for ${days} days, then ${m.price} a ${m.per}. Sign in with your Google account.`;
     const c = p.promo;
     if (c && /^[A-Z0-9]{3,32}$/.test(c.code || '') && typeof c.text === 'string' && c.text.length <= 90 && (!c.plan || open.some((x) => x.id === c.plan))) {
