@@ -28,7 +28,7 @@ const BROWSE_CHOSEN = [
 const ms = (iso) => Date.parse(iso || '') || 0;
 
 export function brandMark(size = 28) {
-  return h('span', { class: 'brand-mark', style: { width: size + 'px', height: size + 'px' } }, icon('play', Math.round(size * 0.5)));
+  return h('span', { class: 'brand-mark', style: { width: size + 'px', height: size + 'px' } }, icon('logo', Math.round(size * 0.69)));
 }
 
 // Google's "G", for the sign-in button (Google asks sign-in buttons to show it)
