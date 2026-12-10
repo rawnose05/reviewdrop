@@ -2,8 +2,9 @@
 // Uses chrome.identity.launchWebAuthFlow with a "Web application" OAuth client
 // (ReviewDrop's built-in one, or your own if you set one up), so it works in
 // Chrome, Brave and Edge. Access tokens live in chrome.storage.session (memory
-// only) and are renewed silently. Each one comes with an ID token, which the live
-// notes use to sign in to Firebase (lib/fbauth.js).
+// only) and are renewed silently; a renewal that fails waits before it is tried
+// again (holdSilent). Each one comes with an ID token, which the live notes use to
+// sign in to Firebase (lib/fbauth.js).
 
 import { SCOPES, DRIVE_SCOPE, FULL_DRIVE_SCOPE, hasScope, DEFAULT_CLIENT_ID, endpoints } from './config.js';
 import { wholeDriveApproved } from './license.js';
@@ -16,6 +17,34 @@ export class AuthError extends Error {
 }
 
 let inflight = null;
+
+// A silent renewal that failed isn't tried again straight away. The email alerts (every
+// minute), the live notes and the video helper keep asking for the token, and where the
+// browser keeps Google's sign-in out of a hidden frame (Brave, Safari) every try loaded
+// Google's page for nothing, several times a minute. So it waits 2, then 5, 10, then 30
+// minutes, and meanwhile says what Google said last time. Google's window (a click) is
+// never held back; a new token ends the wait, and so does the connection coming back.
+export const SILENT_WAIT = [2, 5, 10, 30].map((m) => m * 60_000);
+
+async function silentHeld() {
+  const { authWait } = await chrome.storage.session.get('authWait');
+  return authWait && authWait.until > Date.now() ? authWait : null;
+}
+
+async function holdSilent(e) {
+  const { authWait: was } = await chrome.storage.session.get('authWait');
+  const n = Math.min((was?.n || 0) + 1, SILENT_WAIT.length);
+  const code = e?.code || 'interaction';
+  const message = e?.message || 'Google needs you to sign in again.';
+  await chrome.storage.session.set({ authWait: { n, until: Date.now() + SILENT_WAIT[n - 1], code, message } });
+}
+
+// Back online: a renewal that failed while the connection was down may work now.
+globalThis.addEventListener?.('online', async () => {
+  try {
+    await chrome.storage.session.remove('authWait');
+  } catch {}
+});
 
 async function stored() {
   const { auth } = await chrome.storage.session.get('auth');
@@ -48,12 +77,18 @@ export async function getToken({ interactive = false, force = false } = {}) {
   inflight = (async () => {
     const { account, driveAll } = await chrome.storage.local.get(['account', 'driveAll']);
     const clientId = await clientIdInUse();
-    try {
-      return await renew({ clientId, hint: account?.email, full: !!driveAll });
-    } catch (e) {
-      if (!interactive) throw e;
-      return await webAuth({ clientId, interactive: true, hint: account?.email, full: !!driveAll });
+    const held = await silentHeld();
+    if (held && !interactive) throw new AuthError(held.code, held.message);
+    // (held: it would fail again, so straight to Google's window)
+    if (!held) {
+      try {
+        return await renew({ clientId, hint: account?.email, full: !!driveAll });
+      } catch (e) {
+        await holdSilent(e).catch(() => {});
+        if (!interactive) throw e;
+      }
     }
+    return await webAuth({ clientId, interactive: true, hint: account?.email, full: !!driveAll });
   })().finally(() => {
     inflight = null;
   });
@@ -138,6 +173,7 @@ async function webAuth({ clientId, interactive, hint, selectAccount = false, ful
     scope,
   };
   await chrome.storage.session.set({ auth: token });
+  await chrome.storage.session.remove('authWait');
   // what the token may open decides what ReviewDrop lists: the whole Drive, or the
   // files you chose (the panels redraw when this changes)
   if (scope) {
@@ -187,7 +223,7 @@ export async function fetchAccount(accessToken) {
 
 export async function signOut() {
   const tok = await stored();
-  await chrome.storage.session.remove('auth');
+  await chrome.storage.session.remove(['auth', 'authWait']);
   // (the free reviews' copy here belongs to the account: lib/license.js)
   await chrome.storage.local.remove(['account', 'driveAll', 'freeReviews']);
   await chrome.storage.sync.remove('freeReviews').catch(() => {});

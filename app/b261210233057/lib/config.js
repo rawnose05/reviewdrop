@@ -99,6 +99,8 @@ export const PRICING = {
   // Dodo's customer portal, where a subscriber cancels or changes plan:
   // https://customer.dodopayments.com/login/<business id>. Empty: the receipt email's link.
   portal: '',
+  // 0: no trial (with trialAtCheckout, the plans' button subscribes; the Dodo products have
+  // no trial either)
   trialDays: 7,
   // Where the free trial runs. true: on Dodo's checkout, with a card (the Dodo products
   // have trialDays of trial and charge when it ends); your own files wait until it is
@@ -112,6 +114,9 @@ export const PRICING = {
   // your own files open for review free, no card; each stays free to reopen. Home and
   // folders stay open meanwhile. 0: none, the plans come first.
   freeReviews: 0,
+  // true: that many every calendar month (where you are), not once; a file that opened
+  // free in an earlier month still reopens free
+  freeMonthly: false,
   // Google's approval of ReviewDrop for whole-Drive access. Until then Google warns before
   // that permission, so sign-in asks only for the files people choose and the whole Drive
   // is a button. The day Google approves it, "wholeDriveApproved": true in the site's
@@ -160,7 +165,7 @@ export const FILE_FIELDS = [
   'id', 'name', 'mimeType', 'size', 'modifiedTime', 'createdTime', 'thumbnailLink', 'iconLink',
   'hasThumbnail', 'videoMediaMetadata(width,height,durationMillis)', 'imageMediaMetadata(width,height)',
   'properties', 'headRevisionId', 'webViewLink', 'starred', 'parents', 'driveId',
-  'capabilities(canEdit,canComment,canShare,canAddChildren,canDelete)',
+  'capabilities(canEdit,canComment,canShare,canAddChildren,canDelete,canDownload)',
   'owners(displayName,photoLink,me,emailAddress)', 'sharingUser(displayName,emailAddress,me)',
   'lastModifyingUser(displayName,photoLink,me)',
   'shortcutDetails(targetId,targetMimeType)',
