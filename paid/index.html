@@ -2,6 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>
+// ReviewDrop lives at reviewdrop.app: the old address and www forward there, with the
+// rest of the link (path, ?query and #part) kept as it was
+(function (l) {
+  if (l.hostname === 'rawnose05.github.io' || l.hostname === 'www.reviewdrop.app') {
+    l.replace('https://reviewdrop.app' + l.pathname.replace(/^\/reviewdrop(?=\/|$)/, '') + l.search + l.hash);
+  }
+})(location);
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">

@@ -4,6 +4,7 @@ import { Player } from './player.js';
 import { Timeline } from './timeline.js';
 import { DriveStore, LocalStore, NotesStore } from '../lib/stores.js';
 import { LiveStore, LiveError, roomFor } from '../lib/live.js';
+import { alertsClient, alertsAvailable, ownsFile } from '../lib/alerts.js';
 import { kindOf } from '../lib/drive.js';
 import { STATUS, STATUS_KEY, STATUS_AT_KEY, statusOf, SHORTCUT_MIME, endpoints, reviewLink } from '../lib/config.js';
 import { effectiveStatus, newestDecision, clip } from '../lib/activity.js';
@@ -155,7 +156,11 @@ export class ReviewView {
 
     this.paneA = h('div', { class: 'pane' });
     this.paneB = h('div', { class: 'pane hidden' });
-    this.stage = h('div', { class: 'stage' }, this.paneA, this.paneB);
+    // the play / pause sign a click on the picture shows for a moment
+    this.bezelEl = h('div', { class: 'bezel', 'aria-hidden': 'true' });
+    this.stage = h('div', { class: 'stage' }, this.paneA, this.paneB, this.bezelEl);
+    this.listen(this.stage, 'pointerdown', (e) => (this.pressAt = { x: e.clientX, y: e.clientY }));
+    this.listen(this.stage, 'click', (e) => this.onStageClick(e));
     this.msg = h('div', { class: 'stage-msg' }, h('div', { class: 'box' }, h('div', { class: 'spinner' })));
     this.paneA.append(this.msg);
     this.timelineSlot = h('div');
@@ -297,6 +302,14 @@ export class ReviewView {
     const live = new LiveStore({ room, me, ctx: inDrive.ctx, token: liveToken });
     this.store = new NotesStore({ local: mine, drive: inDrive, live });
     this.store.addEventListener('change', (e) => this.onStoreChange(e.detail));
+    // email alerts: what you write here is mailed to the others who get alerts for it
+    this.room = room;
+    this.alerts = alertsClient(liveToken);
+    live.addEventListener('wrote', (e) => {
+      alertsAvailable()
+        .then((ok) => ok && this.alerts.wrote(room, e.detail))
+        .catch(() => {});
+    });
     // comments from others newer than your last look get a "New" tag
     try {
       const { watch } = await chrome.storage.local.get('watch');
@@ -324,6 +337,7 @@ export class ReviewView {
     if (!this.stillHere()) return;
     this.markSeen();
     this.markViewing();
+    this.syncEmailAlerts();
     this.pollTimer = setInterval(() => this.poll(), Math.max(5, this.app.settings.pollSeconds) * 1000);
     this.listen(window, 'focus', () => this.poll());
     this.listen(document, 'visibilitychange', () => {
@@ -763,6 +777,7 @@ export class ReviewView {
         !this.local && f.webViewLink ? { label: 'Copy Drive link', icon: 'link', onClick: () => copyText(f.webViewLink, 'Link copied') } : null,
         !this.local && f.capabilities?.canEdit ? { label: 'Upload new version…', icon: 'layers', onClick: () => this.pickVersionFile() } : null,
         canCompare ? { label: this.compare ? 'Stop comparing' : 'Compare versions', icon: 'compare', disabled: !wide && !this.compare, hint: wide ? '' : 'wider view', onClick: () => (this.compare ? this.stopCompare() : this.compareMenu(anchor)) } : null,
+        !this.local && this.alertsReady ? { label: 'Email me about new notes', icon: 'bell', checked: !!this.emailOn, onClick: () => this.toggleEmailAlerts() } : null,
         { sep: true },
         { heading: 'Export comments' },
         { label: 'CSV spreadsheet', icon: 'download', onClick: () => this.exportAs('csv') },
@@ -777,6 +792,29 @@ export class ReviewView {
       ],
       { width: 250 }
     );
+  }
+
+  // Email alerts for this video: on by themselves for a video you own (unless you turned
+  // them off for it, or in Settings); the ⋯ menu turns them on and off by hand.
+  async syncEmailAlerts() {
+    if (this.local || !this.room || !(await alertsAvailable()) || !this.stillHere()) return;
+    this.alertsReady = true;
+    try {
+      const st = ownsFile(this.file) ? await this.alerts.auto(this.room, this.file) : await this.alerts.state(this.room);
+      if (this.stillHere()) this.emailOn = !!st.on;
+    } catch {
+      // out of reach for now: the menu shows them off, and switching tries again
+    }
+  }
+  async toggleEmailAlerts() {
+    const on = !this.emailOn;
+    try {
+      const st = await this.alerts.set(this.room, this.file, on);
+      this.emailOn = !!st.on;
+      toast(this.emailOn ? 'You’ll get an email when someone else leaves a note on this video' : 'Email alerts are off for this video', { kind: 'ok' });
+    } catch (e) {
+      toast(e.message, { kind: 'error' });
+    }
   }
 
   versionMenu(anchor) {
@@ -2294,6 +2332,28 @@ export class ReviewView {
     ctx.drawImage(src, 0, 0, W, H);
     if (drawing) renderDrawing(ctx, drawing, { x: 0, y: 0, w: W, h: H }, { scale: 1 });
     return c.toDataURL('image/jpeg', 0.82);
+  }
+
+  // A click on the picture plays or pauses it, as in any video player. Not while drawing
+  // (that click draws), not on a button or a message over the picture, and not when the
+  // pointer moved between press and release (a drag that happens to end on the picture).
+  onStageClick(e) {
+    const p = this.player;
+    if (!p?.video || this.draw?.on || this.asking || e.button !== 0) return;
+    if (e.target.closest?.('button, a, input, textarea, select, .drawbar, .stage-msg .box')) return;
+    const at = this.pressAt;
+    if (at && Math.hypot(e.clientX - at.x, e.clientY - at.y) > 6) return;
+    const willPlay = p.paused;
+    p.toggle();
+    this.showBezel(willPlay ? 'play' : 'pause');
+  }
+  showBezel(name) {
+    const b = this.bezelEl;
+    if (!b) return;
+    b.replaceChildren(icon(name, 26));
+    b.classList.remove('show');
+    void b.offsetWidth; // a quick second click starts the sign over
+    b.classList.add('show');
   }
 
   // ------------------------------------------------------------------ keys

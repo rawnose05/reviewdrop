@@ -2,16 +2,25 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <script>
+  // ReviewDrop lives at reviewdrop.app: the old address and www forward there, with the
+  // rest of the link (path, ?query and #part) kept as it was
+  (function (l) {
+    if (l.hostname === 'rawnose05.github.io' || l.hostname === 'www.reviewdrop.app') {
+      l.replace('https://reviewdrop.app' + l.pathname.replace(/^\/reviewdrop(?=\/|$)/, '') + l.search + l.hash);
+    }
+  })(location);
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#131315">
   <meta name="description" content="Frame-accurate video review on Google Drive.">
   <title>ReviewDrop</title>
   <link rel="icon" href="icons/icon32.png">
-  <link rel="preload" href="b261209230934/fonts/DMSans.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="b261209230934/app.css">
-  <link rel="stylesheet" href="b261209230934/web.css">
-  <script type="module" src="b261209230934/web/boot.js"></script>
+  <link rel="preload" href="b261210002155/fonts/DMSans.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="b261210002155/app.css">
+  <link rel="stylesheet" href="b261210002155/web.css">
+  <script type="module" src="b261210002155/web/boot.js"></script>
 </head>
 <body data-mode="tab" data-platform="web">
   <div id="app"></div>

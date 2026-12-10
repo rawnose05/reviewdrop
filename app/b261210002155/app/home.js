@@ -7,6 +7,7 @@ import { trialChip, planMenuItem } from './pricing.js';
 import { chooseAndOpen, showWholeDrive } from './picker.js';
 import { wholeDriveApproved } from '../lib/license.js';
 import { WEB } from '../lib/platform.js';
+import { alertsAvailable, alertsClient } from '../lib/alerts.js';
 
 // With "Show my whole Drive" allowed, Browse is all of Drive, like Google Drive's own list.
 const BROWSE_ALL = [
@@ -586,6 +587,20 @@ export function openSettings(app) {
   const check = (key, label) =>
     h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!s[key], onChange: (e) => (s[key] = e.target.checked) }), h('span', null, label));
   const name = h('input', { class: 'input', value: s.localName, onInput: (e) => (s.localName = e.target.value) });
+  // Email alerts are kept by the alerts service (lib/alerts.js), so every browser you use
+  // and the emails' own "stop" links agree: the switch shows once the service has answered.
+  const email = { was: null, box: h('input', { type: 'checkbox' }) };
+  const emailGap = h('span', { hidden: true });
+  const emailRow = h('label', { class: 'check', hidden: true }, email.box, h('span', null, 'Email me when someone leaves a note on my videos'));
+  alertsAvailable()
+    .then((ok) => (ok ? alertsClient().me() : null))
+    .then((st) => {
+      if (!st) return;
+      email.was = !!st.auto;
+      email.box.checked = email.was;
+      emailGap.hidden = emailRow.hidden = false;
+    })
+    .catch(() => {});
   dialog({
     title: 'Settings',
     width: 460,
@@ -602,6 +617,8 @@ export function openSettings(app) {
       name,
       h('span', null, ''),
       check('notify', 'Desktop alerts for new comments, approvals and versions'),
+      emailGap,
+      emailRow,
       h('span', null, ''),
       check('smooth', 'Smooth playback: copy videos up to 1 GB to this computer while they are open'),
       h('span', null, ''),
@@ -626,6 +643,13 @@ export function openSettings(app) {
           // the website shows alerts once the browser allows them (asked on this click)
           if (WEB && s.notify && typeof Notification === 'function' && Notification.permission === 'default') {
             await Notification.requestPermission().catch(() => {});
+          }
+          if (email.was != null && email.box.checked !== email.was) {
+            try {
+              await alertsClient().setMe(email.box.checked);
+            } catch (e) {
+              toast(e.message, { kind: 'error' });
+            }
           }
           await app.saveSettings(s);
           toast('Settings saved', { kind: 'ok' });

@@ -2,6 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>
+// www forwards to reviewdrop.app; the old address keeps serving this page as it is
+(function (l) {
+  if (l.hostname === 'www.reviewdrop.app') l.replace('https://reviewdrop.app' + l.pathname + l.search + l.hash);
+})(location);
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <!-- Google checks the picker's key against this site: send the site, never the page or its code -->
