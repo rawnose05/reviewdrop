@@ -6,14 +6,17 @@ import { feedbackPayload, sendFeedback, FeedbackError, FEEDBACK_MAX } from '../l
 import { SITE } from '../lib/config.js';
 
 const DAY = 86_400_000;
-// chrome.storage.local `feedbackAsk`: { first, opens, asks, lastAsk, sent }
+// chrome.storage.local `feedbackAsk`: { first, opens, used, asks, lastAsk, sent }
 const KEY = 'feedbackAsk';
-// The pop-up comes after 3 reviews, 2 days or more after the first; "Not now" brings it
-// back 3 weeks later, twice at most; never again once feedback was sent.
-const OPENS = 3;
-const AFTER = 2 * DAY;
+// The pop-up comes once ReviewDrop has had a proper try: files opened (2 reviews), 5
+// minutes of use in all, and back on your files from a review. "Not now" brings it back 3
+// weeks later, twice at most; never again once feedback was sent.
+const OPENS = 2;
+const USE = 5 * 60_000;
 const AGAIN = 21 * DAY;
 const ASKS = 2;
+// use is counted in steps while a ReviewDrop screen is in front (not a tab behind others)
+const TICK = 30_000;
 const NAMES = ['Poor', 'Fair', 'Good', 'Very good', 'Excellent'];
 
 const read = () => chrome.storage.local.get(KEY).then((r) => r[KEY] || {}, () => ({}));
@@ -34,6 +37,19 @@ function version() {
 export async function noteReviewOpened() {
   const s = await read();
   await save({ first: s.first || Date.now(), opens: (s.opens || 0) + 1 });
+}
+
+// Time with ReviewDrop in front, added up every 30 seconds until it reaches 5 minutes
+// (nothing is written after that).
+let ticking = null;
+export function trackUse() {
+  if (ticking) return;
+  ticking = setInterval(async () => {
+    if (document.hidden) return;
+    const s = await read();
+    if ((s.used || 0) >= USE) return clearInterval(ticking);
+    await save({ used: (s.used || 0) + TICK });
+  }, TICK);
 }
 
 // ------------------------------------------------------------------ stars
@@ -164,14 +180,14 @@ function showAsk(app) {
   document.body.append(card);
 }
 
-// On a calm screen (home, a folder, the plans): ask, when it's time. Never over a review,
-// a dialog or a menu, and never in a tab nobody is looking at (that leaves it to the next
-// calm screen in a tab in front).
+// Back on your files (home or a folder) from a review: ask, when it's time. Never over a
+// review, a dialog or a menu, and never in a tab nobody is looking at (that leaves it to
+// the next time back in a tab in front).
 export async function maybeAskFeedback(app) {
   if (!app.account || document.hidden || document.querySelector('.fb-ask, .scrim, .menu')) return;
   const s = await read();
   const now = Date.now();
-  if (s.sent || (s.asks || 0) >= ASKS || (s.opens || 0) < OPENS || !s.first || now - s.first < AFTER || (s.lastAsk && now - s.lastAsk < AGAIN)) return;
+  if (s.sent || (s.asks || 0) >= ASKS || (s.opens || 0) < OPENS || (s.used || 0) < USE || (s.lastAsk && now - s.lastAsk < AGAIN)) return;
   await save({ asks: (s.asks || 0) + 1, lastAsk: now });
   showAsk(app);
 }

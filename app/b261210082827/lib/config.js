@@ -108,6 +108,10 @@ export const PRICING = {
   // on Dodo as a discount: { code, text (what it gives), plan (the plan id it is for) }.
   promo: null,
   freeReviewers: true, // after the trial, files other people send you still open free
+  // Before a trial or a plan (a trial at checkout not started yet), the first this-many of
+  // your own files open for review free, no card; each stays free to reopen. Home and
+  // folders stay open meanwhile. 0: none, the plans come first.
+  freeReviews: 0,
   // Google's approval of ReviewDrop for whole-Drive access. Until then Google warns before
   // that permission, so sign-in asks only for the files people choose and the whole Drive
   // is a button. The day Google approves it, "wholeDriveApproved": true in the site's

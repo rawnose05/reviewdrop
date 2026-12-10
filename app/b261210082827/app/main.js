@@ -8,14 +8,23 @@ import { FolderView } from './folder.js';
 import { ReviewView } from './review.js';
 import { Uploads } from './uploads.js';
 import { PaywallView } from './pricing.js';
-import { noteReviewOpened, maybeAskFeedback, dismissAsk } from './feedback.js';
-import { licenseStatus, refreshPricing, recheckLicense } from '../lib/license.js';
+import { noteReviewOpened, maybeAskFeedback, dismissAsk, trackUse } from './feedback.js';
+import { licenseStatus, refreshPricing, recheckLicense, useFreeReview, refreshFreeReviews } from '../lib/license.js';
 import { WEB } from '../lib/platform.js';
 
 // a saved client ID that is the built-in one is not your own app
 const ownId = (id) => (id && id !== DEFAULT_CLIENT_ID ? id : null);
 // lists of your own Drive: locked after the free trial (Shared with me stays open)
 const OWN_LISTS = new Set(['root', 'starred', 'recent', 'drives']);
+// yours: you own it, or it's in a shared drive where you can edit
+const ownFile = (f) => !!(f?.owners?.some((o) => o.me) || (f?.driveId && f?.capabilities?.canEdit));
+// the live notes' session, from the service worker (lib/fbauth.js): the free reviews are
+// counted for the Google account in the same database
+const liveToken = async (force) => {
+  const r = await chrome.runtime.sendMessage({ type: 'live:token', force: !!force });
+  if (!r?.ok) throw new Error(r?.error || 'no live sign-in');
+  return r.token;
+};
 
 function parseHash(hash) {
   const raw = (hash || '').replace(/^#\/?/, '');
@@ -61,12 +70,20 @@ class App {
     // answer still switches the screen (storage change below)
     await Promise.race([refreshPricing({ maxAge: 5 * 60_000 }).catch(() => {}), new Promise((r) => setTimeout(r, 800))]);
     this.lic = await licenseStatus().catch(() => null);
+    // free reviews used in another browser count here too: the account's count, waiting a
+    // moment at most (a late answer updates the screen through the storage change)
+    if (this.lic?.free?.on && this.account) {
+      await Promise.race([refreshFreeReviews(liveToken).catch(() => {}), new Promise((r) => setTimeout(r, 1000))]);
+      this.lic = await licenseStatus().catch(() => this.lic);
+    }
     // the license once a day, in the background
     recheckLicense().catch(() => {});
+    // minutes of use, toward asking for feedback (app/feedback.js)
+    trackUse();
     setInterval(() => this.updateLicense(), 10 * 60_000);
 
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (changes.freeTrial || (area === 'local' && (changes.license || changes.pricingCache))) this.updateLicense();
+      if (changes.freeTrial || changes.freeReviews || (area === 'local' && (changes.license || changes.pricingCache))) this.updateLicense();
       if (area !== 'local') return;
       if (changes.settings) this.settings = { ...DEFAULT_SETTINGS, ...(changes.settings.newValue || {}) };
       if (changes.projects) this.projects = changes.projects.newValue || [];
@@ -129,12 +146,35 @@ class App {
   get locked() {
     return this.lic?.state === 'expired' || this.lic?.state === 'start';
   }
+  // Before a trial at checkout, the first few of your own files open free (pricing
+  // freeReviews): home, lists and folders stay open, and a file uses one as it opens.
+  get freeMode() {
+    return this.locked && !!this.lic?.free?.on;
+  }
   // Then your own files wait for a plan. With freeReviewers, files other people own (sent
   // to you for review) still open, like a reviewer on Frame.io never pays.
   lockedFile(f) {
     if (!this.locked || !f) return false;
+    if (this.freeMode) return false; // folders stay open; each file is checked as it opens
     if (!this.lic.pricing.freeReviewers) return true;
-    return !!(f.owners?.some((o) => o.me) || (f.driveId && f.capabilities?.canEdit));
+    return ownFile(f);
+  }
+  // A file about to open for review: true when it has to wait for a plan. With free reviews
+  // it uses one (a file that has one opens again free). `key`: a local file's own key.
+  async reviewLocked(f, key = f?.id) {
+    if (!this.locked || !f) return false;
+    if (this.lic.pricing.freeReviewers && f.id && !ownFile(f)) return false;
+    if (!this.freeMode) return true;
+    const { total } = this.lic.free;
+    // counted for the Google account (this browser's copy when the database can't be
+    // reached); storage that fails lets the file open rather than lock someone out
+    const got = await useFreeReview(key, total, liveToken).catch(() => 'had');
+    if (got === 'new') {
+      const st = await this.updateLicense();
+      const n = Math.min(st?.free?.used || total, total);
+      toast(n >= total ? `Your last free review (${n} of ${total}). This file stays free to reopen.` : `Free review ${n} of ${total}. This file stays free to reopen.`, { kind: 'ok' });
+    }
+    return !got;
   }
   showWall(file) {
     this.mount(new PaywallView(this, { file }));
@@ -203,7 +243,8 @@ class App {
     // freeReviewers, a file or folder someone sent you still opens (the review and folder
     // screens check who owns it) and so does Shared with me.
     const free = this.lic?.pricing?.freeReviewers && ((name === 'r' && id) || (name === 'f' && id && !OWN_LISTS.has(id) && !id.startsWith('search:')));
-    const wall = this.locked && !free;
+    // with free reviews nothing stands in for the screens: a file checks as it opens
+    const wall = this.locked && !free && !this.freeMode;
     let view;
     if (name === 'local') {
       view = wall ? new PaywallView(this) : this.localFile ? new ReviewView(this, { local: true, file: this.localFile, ...query }) : new HomeView(this);
@@ -224,6 +265,7 @@ class App {
   }
 
   mount(view) {
+    const prev = this.view;
     // menus, dialogs and action toasts (Undo, Open) belong to the screen that opened them
     closeMenu();
     closeDialogs();
@@ -237,13 +279,13 @@ class App {
     this.view = view;
     this.viewHost.append(view.el);
     Promise.resolve(view.mount?.()).catch((e) => this.handleError(e));
-    // feedback: a review counts toward asking (the pop-up never sits over one); a calm
-    // screen asks when it's time (app/feedback.js)
+    // feedback: a review counts toward asking (the pop-up never sits over one); back on your
+    // files from a review, it asks when it's time (app/feedback.js)
     clearTimeout(this.askTimer);
     if (view instanceof ReviewView) {
       dismissAsk();
       if (!view.local) noteReviewOpened().catch(() => {});
-    } else if (view instanceof HomeView || view instanceof FolderView || view instanceof PaywallView) {
+    } else if (prev instanceof ReviewView && (view instanceof HomeView || view instanceof FolderView)) {
       this.askTimer = setTimeout(() => this.view === view && maybeAskFeedback(this).catch(() => {}), 2500);
     }
   }

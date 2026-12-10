@@ -258,8 +258,10 @@ export class ReviewView {
     if (file.mimeType === SHORTCUT_MIME && file.shortcutDetails?.targetId) file = await drive.get(file.shortcutDetails.targetId);
     if (!this.stillHere()) return;
     this.file = file;
-    // after the free trial your own files wait for a license (files sent to you stay free)
-    if (this.app.lockedFile(file)) return this.app.showWall(file);
+    // without a trial or a plan your own files wait for one (files sent to you stay free);
+    // free reviews let the first few open
+    if (await this.app.reviewLocked(file)) return this.stillHere() && this.app.showWall(file);
+    if (!this.stillHere()) return;
     this.kind = kindOf(file.mimeType);
     this.titleEl.textContent = file.name;
     document.title = `${file.name} · ReviewDrop`;
@@ -586,6 +588,9 @@ export class ReviewView {
   async openLocal() {
     const f = this.params.file;
     this.file = { id: null, name: f.name, mimeType: f.type, capabilities: { canComment: true, canEdit: false } };
+    // a local file uses a free review too (the plans are in place of this screen otherwise)
+    if (await this.app.reviewLocked(this.file, `local|${f.name}|${f.size}|${f.lastModified}`)) return this.stillHere() && this.app.showWall(this.file);
+    if (!this.stillHere()) return;
     this.kind = guessKind(f);
     document.title = `${f.name} · ReviewDrop`;
     if (!['video', 'image', 'audio'].includes(this.kind)) return this.unsupported();

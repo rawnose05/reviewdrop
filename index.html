@@ -20,6 +20,34 @@
 <link rel="preload" href="fonts/DMSans.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="site.css">
 <script>document.documentElement.classList.add('js');</script>
+<script>
+// "Sign in" only for people who aren't signed in. ReviewDrop leaves a mark here when you
+// sign in or out (read before the page draws), and keeps the sign-in itself in this site's
+// storage (IndexedDB "reviewdrop", entry "local:account"), read to be sure.
+(function () {
+  var root = document.documentElement, KEY = 'rd-signed-in';
+  function signedIn(on) {
+    root.classList.toggle('signed-in', on);
+    try { if (on) localStorage.setItem(KEY, '1'); else localStorage.removeItem(KEY); } catch (e) {}
+  }
+  try { if (localStorage.getItem(KEY) === '1') root.classList.add('signed-in'); } catch (e) {}
+  try {
+    var r = indexedDB.open('reviewdrop');
+    // no such storage: never signed in here (and it is not made just for this)
+    r.onupgradeneeded = function () { r.transaction.abort(); };
+    r.onerror = function (e) { e.preventDefault(); signedIn(false); };
+    r.onsuccess = function () {
+      var d = r.result;
+      d.onversionchange = function () { d.close(); };
+      try {
+        var g = d.transaction('kv', 'readonly').objectStore('kv').get('local:account');
+        g.onsuccess = function () { signedIn(!!(g.result && g.result.s != null)); d.close(); };
+        g.onerror = function () { d.close(); };
+      } catch (e) { d.close(); }
+    };
+  } catch (e) {}
+})();
+</script>
 <style>
   /* ---------- the hero: one solid blue block, curved at the bottom right, with a tab at
      its foot (the app's home), the words on the left and the app at work on the right */
@@ -31,6 +59,7 @@
   .lead { max-width: 33em; font-size: 18px; line-height: 1.55; color: rgba(255, 255, 255, 0.86); }
   .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; margin-top: 30px; }
   .hero-actions .quiet-link { margin-left: -4px; } /* its padding is hit area: line the words up */
+  .signed-in .nav-signin { display: none; } /* signed in: "Open ReviewDrop" alone */
   .hero-fine { margin-top: 16px; font-size: 14px; color: rgba(255, 255, 255, 0.7); }
   .hero-code { margin-top: 6px; }
   .hero-code b { color: #fff; font-weight: 700; }
@@ -347,7 +376,7 @@
   <div class="wrap top">
     <a class="brand" href="./" aria-label="ReviewDrop home"><span class="mark"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5.2 3.4v9.2a.6.6 0 0 0 .92.5l7.1-4.6a.6.6 0 0 0 0-1L6.12 2.9a.6.6 0 0 0-.92.5z"/></svg></span>ReviewDrop</a>
     <nav>
-      <a class="quiet-link hide-s" href="app/">Sign in</a>
+      <a class="quiet-link hide-s nav-signin" href="app/">Sign in</a>
       <a class="cta sm" href="app/">Open ReviewDrop</a>
     </nav>
   </div>

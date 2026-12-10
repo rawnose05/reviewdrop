@@ -188,7 +188,9 @@ export async function fetchAccount(accessToken) {
 export async function signOut() {
   const tok = await stored();
   await chrome.storage.session.remove('auth');
-  await chrome.storage.local.remove(['account', 'driveAll']);
+  // (the free reviews' copy here belongs to the account: lib/license.js)
+  await chrome.storage.local.remove(['account', 'driveAll', 'freeReviews']);
+  await chrome.storage.sync.remove('freeReviews').catch(() => {});
   if (tok?.access_token) {
     const ep = await endpoints();
     try {
