@@ -81,7 +81,6 @@ img, svg { display: block; }
 .foot a:hover { color: #fff; }
 .foot .brand { font-size: 16px; }
 .foot .mark { width: 26px; height: 26px; border-radius: 8px; }
-.foot .logo { display: block; width: 60px; height: 60px; border-radius: 16px; outline: 1px solid rgba(255, 255, 255, 0.1); outline-offset: -1px; } /* the same file Google shows on its sign-in screen */
 .foot .fine { width: 100%; font-size: 12.5px; }
 
 /* things that come in as the page scrolls to them (only with scripts on: html.js) */
