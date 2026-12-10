@@ -178,8 +178,18 @@ function loadSession() {
   } catch {}
 }
 
+// The site's home page shows "Sign in" only to people who aren't signed in: it reads this
+// mark before it draws, then the sign-in itself from the storage above (store/site/index.html).
+function markSignedIn() {
+  try {
+    if (live(data.local.get('account'))) localStorage.setItem('rd-signed-in', '1');
+    else localStorage.removeItem('rd-signed-in');
+  } catch {}
+}
+
 function commit(area, rows, changes) {
   if (!rows.length) return Promise.resolve();
+  if (area === 'local' && rows.some(([k]) => k === 'account')) markSignedIn();
   let saved = Promise.resolve();
   if (PERSIST.has(area)) saved = persist(rows.map(([k, e]) => [`${area}:${k}`, e]));
   else {
@@ -304,6 +314,7 @@ async function joinSession() {
 
 export const ready = (async () => {
   await loadSaved();
+  markSignedIn();
   await joinSession();
 })();
 

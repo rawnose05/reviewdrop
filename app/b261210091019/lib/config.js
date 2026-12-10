@@ -177,6 +177,10 @@ export async function endpoints() {
     auth: dev?.auth || GOOGLE.auth,
     revoke: dev?.revoke || GOOGLE.revoke,
     uploadChunk: dev?.uploadChunk || 8 * 1024 * 1024,
+    // the copy for smooth playback (lib/smooth.js): its part size, and the room the browser
+    // gives the site (the tests use small ones)
+    smoothPart: dev?.smoothPart || 0,
+    smoothRoom: dev?.smoothRoom || 0,
     reviewPage: dev?.reviewPage || REVIEW_PAGE,
     pricingUrl: dev?.pricingUrl || PRICING_URL,
     paidPage: dev?.paidPage || PAID_PAGE,

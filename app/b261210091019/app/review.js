@@ -10,6 +10,8 @@ import { STATUS, STATUS_KEY, STATUS_AT_KEY, statusOf, SHORTCUT_MIME, endpoints, 
 import { effectiveStatus, newestDecision, clip } from '../lib/activity.js';
 import { formatTime, frameOf, timeOf, snapRate, isDropRate } from '../lib/timecode.js';
 import { probeMp4, urlReader, blobReader } from '../lib/mp4.js';
+import { SmoothCopy, copyRoom, copyKey, smoothSupported, PART, PARALLEL, COPY_MAX, WINDOW_MAX } from '../lib/smooth.js';
+import { WEB } from '../lib/platform.js';
 import { renderDrawing, renderStroke, finishStroke, containBox, COLORS } from '../lib/drawing.js';
 import { toCSV, toText, toEDL, toFCPXML, toJSON, toMessage, download, safeName } from '../lib/export.js';
 import { openShare, openShareNotes } from './share.js';
@@ -29,14 +31,22 @@ const RATES = [0.25, 0.5, 1, 1.5, 2];
 const FPS_CHOICES = [23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60];
 const TOOL_ICONS = { pen: 'pen', arrow: 'arrowTool', line: 'lineTool', rect: 'rectTool', ellipse: 'ellipseTool' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// time ranges, sorted, with the ones that touch or overlap made one
+function joinRanges(ranges) {
+  const out = [];
+  for (const [a, b] of ranges.filter(([x, y]) => y > x).sort((x, y) => x[0] - y[0])) {
+    const last = out[out.length - 1];
+    if (last && a <= last[1] + 0.05) last[1] = Math.max(last[1], b);
+    else out.push([a, b]);
+  }
+  return out;
+}
 // the live notes' sign-in, from the service worker (lib/fbauth.js)
 async function liveToken({ force = false } = {}) {
   const r = await chrome.runtime.sendMessage({ type: 'live:token', force });
   if (!r?.ok) throw new LiveError(r?.code || 'auth', r?.error || 'Live notes need you to sign in again.');
   return r.token;
 }
-// files up to this size are also copied to this computer for smooth playback
-const SMOOTH_MAX = 1024 ** 3;
 const guessKind = (file) => {
   const k = kindOf(file.type || '');
   if (k !== 'file') return k;
@@ -278,6 +288,7 @@ export class ReviewView {
           modifiedTime: r.modifiedTime,
           name: r.originalFilename,
           size: r.size,
+          mimeType: r.mimeType,
           user: r.lastModifyingUser?.displayName,
           keepForever: r.keepForever,
         }));
@@ -394,9 +405,11 @@ export class ReviewView {
 
   // ------------------------------------------------------------ smooth playback
   // Streaming reads each part of the file from Drive while it plays, so a long or
-  // heavy file can stall. A file up to 1 GB is also copied to this computer in the
-  // background; once the copy is complete the player moves onto it at the same frame,
-  // and playing, scrubbing and frame steps stop waiting for the network.
+  // heavy file (a 4K camera original) can stall. The file is also copied to this computer
+  // in the background, in parts, a few at a time, from where you are watching on
+  // (lib/smooth.js); on the web the video helper plays the parts already copied from
+  // there. Once the copy is complete the player moves onto it at the same frame, and
+  // playing, scrubbing and frame steps stop waiting for the network.
   sizeOf(rev) {
     const v = this.versions?.find((x) => x.id === rev);
     return +(v?.size || (rev === this.headRev ? this.file?.size : 0) || 0);
@@ -409,8 +422,8 @@ export class ReviewView {
   armSmooth() {
     if (this.local || !this.file?.id || !['video', 'audio'].includes(this.kind)) return;
     const size = this.sizeOf(this.rev);
-    if (!size || size > SMOOTH_MAX || this.app.settings.smooth === false || navigator.connection?.saveData) return;
-    const job = (this.smooth = { rev: this.rev, size, loaded: 0, url: null, xhr: null, ready: false });
+    if (!size || this.app.settings.smooth === false || navigator.connection?.saveData || !smoothSupported()) return;
+    const job = (this.smooth = { rev: this.rev, size, loaded: 0, url: null, copy: null, ready: false });
     // the stream gets the first seconds on screen before the copy shares the connection
     job.timer = setTimeout(() => this.copyForSmooth(job).catch((e) => this.smoothFailed(job, e)), 2500);
   }
@@ -421,11 +434,17 @@ export class ReviewView {
     this.smooth = null;
     job.cancelled = true;
     clearTimeout(job.timer);
-    try {
-      job.xhr?.abort();
-    } catch {}
     if (job.url) URL.revokeObjectURL(job.url);
+    // stops what is still coming and removes the parts
+    job.copy?.cancel();
     delete this.stage?.dataset.smooth;
+  }
+  // the copy comes on from about where the player is (after a seek, from there)
+  focusSmooth() {
+    const c = this.smooth?.copy;
+    const dur = this.player?.duration;
+    if (!c || !dur || c.cancelled) return;
+    c.focus(Math.max(0, (this.player.el.currentTime / dur) * c.size - c.part / 4));
   }
   async copyForSmooth(job) {
     // a format Chrome cannot play stays unplayable from a copy too
@@ -436,21 +455,40 @@ export class ReviewView {
       job.rev && job.rev !== this.headRev && job.rev !== 'head'
         ? `${ep.api}/drive/v3/files/${id}/revisions/${encodeURIComponent(job.rev)}?alt=media`
         : `${ep.api}/drive/v3/files/${id}?alt=media&supportsAllDrives=true`;
-    this.stage.dataset.smooth = 'copying';
-    let blob;
-    for (let attempt = 0; ; attempt++) {
-      const token = await this.app.drive.token(attempt > 0);
-      try {
-        blob = await this.fetchBlob(job, url, token);
-        break;
-      } catch (e) {
-        if (e.status === 401 && attempt === 0 && !job.cancelled) continue;
-        throw e;
-      }
-    }
+    // The whole file when it fits the room the browser gives this site. On the web, a
+    // bigger one is kept in part: a window ahead of the player, which the video helper
+    // reads (the add-on has no helper that reads a copy, so no window there).
+    // (the tests stand in a smaller room)
+    const room = ep.smoothRoom ? Math.min(await copyRoom(), ep.smoothRoom) : await copyRoom();
+    if (job.cancelled) return;
+    const part = ep.smoothPart || PART;
+    const whole = job.size <= Math.min(room, COPY_MAX);
+    const keep = whole ? Infinity : WEB ? Math.min(room, WINDOW_MAX) : 0;
+    if (!whole && keep < (PARALLEL + 2) * part) return this.smoothFailed(job, new Error('not enough room in the browser for a copy'));
+    const rev = job.rev && job.rev !== this.headRev && job.rev !== 'head' ? job.rev : this.headRev || this.file.headRevisionId || 'head';
+    const copy = (job.copy = new SmoothCopy({
+      key: copyKey(this.file.id, rev),
+      url,
+      size: job.size,
+      mime: this.versions?.find((v) => v.id === job.rev)?.mimeType || this.file.mimeType || '',
+      part,
+      keep,
+      token: (force) => this.app.drive.token(force),
+      onProgress: (c) => {
+        job.loaded = c.loaded;
+        this.showBuffered();
+      },
+    }));
+    job.window = !copy.whole;
+    this.stage.dataset.smooth = job.window ? 'ahead' : 'copying';
+    const dur = this.player?.duration;
+    // (a window runs until the review closes)
+    await copy.start(dur ? (this.player.el.currentTime / dur) * job.size : 0);
+    if (job.cancelled) return;
+    const blob = await copy.blob();
     if (job.cancelled) return;
     job.url = URL.createObjectURL(blob);
-    job.loaded = job.size = blob.size;
+    job.loaded = job.size;
     // not in the middle of a scrub, a seek or a reverse shuttle
     for (let i = 0; i < 40 && !job.cancelled && (this.scrubbing || this.player.el.seeking || this.player._rev); i++) await sleep(250);
     if (job.cancelled) return;
@@ -461,6 +499,7 @@ export class ReviewView {
       await this.player.swap(this.srcFor(job.rev));
       URL.revokeObjectURL(job.url);
       job.url = null;
+      job.copy.cancel();
       this.stage.dataset.smooth = 'failed';
       this.showBuffered();
       return;
@@ -473,37 +512,17 @@ export class ReviewView {
       toast('Smooth playback: the whole file is on this computer now, so playing and scrubbing no longer wait for Drive.', { kind: 'ok', timeout: 6000 });
     }
   }
-  fetchBlob(job, url, token) {
-    return new Promise((resolve, reject) => {
-      const x = (job.xhr = new XMLHttpRequest());
-      x.open('GET', url);
-      x.responseType = 'blob';
-      x.setRequestHeader('Authorization', `Bearer ${token}`);
-      x.onprogress = (e) => {
-        job.loaded = e.loaded;
-        if (e.lengthComputable && e.total) job.size = e.total;
-        this.showBuffered();
-      };
-      x.onload = () => {
-        if (x.status === 200 && x.response) return resolve(x.response);
-        const err = new Error(`Drive answered ${x.status}`);
-        err.status = x.status;
-        reject(err);
-      };
-      x.onerror = () => reject(new Error('The copy for smooth playback stopped (network)'));
-      x.onabort = () => reject(Object.assign(new Error('cancelled'), { cancelled: true }));
-      x.send();
-    });
-  }
   smoothFailed(job, e) {
     if (job.cancelled) return;
     console.warn('smooth copy stopped:', e?.message || e);
     job.failed = true;
+    // what came of it goes too
+    job.copy?.cancel();
     if (this.stage) this.stage.dataset.smooth = 'failed';
     this.showBuffered();
   }
-  // the bar under the timeline: what is on this computer (the copy, joined with the
-  // stream's buffer that follows on from it), or just the stream's buffer
+  // the bar under the timeline: what is on this computer (the parts of the copy, at
+  // about their place in time) joined with what the player has buffered
   showBuffered() {
     const p = this.player;
     const tl = this.timeline;
@@ -512,10 +531,9 @@ export class ReviewView {
     const dur = p.duration;
     if (job?.ready && dur) return tl.setBuffered([[0, dur]]);
     const ranges = p.buffered();
-    if (job && !job.failed && job.loaded && job.size && dur) {
-      let end = Math.min(1, job.loaded / job.size) * dur;
-      for (const [a, b] of ranges.slice().sort((x, y) => x[0] - y[0])) if (a <= end + 1) end = Math.max(end, b);
-      return tl.setBuffered([[0, end]]);
+    if (job?.copy && !job.failed && job.size && dur) {
+      const k = dur / job.size;
+      return tl.setBuffered(joinRanges([...ranges, ...job.copy.ranges().map(([a, b]) => [a * k, b * k])]));
     }
     tl.setBuffered(ranges);
   }
@@ -569,9 +587,9 @@ export class ReviewView {
     }
   }
   // A camera original can need more than streaming can give. Said once per file, and
-  // only when there is no copy for smooth playback coming.
+  // only when there is no whole copy for smooth playback coming.
   heavyHint() {
-    if (this.heavyTold || this.local || this.stalls < 2 || (this.smooth && !this.smooth.failed)) return;
+    if (this.heavyTold || this.local || this.stalls < 2 || (this.smooth && !this.smooth.failed && !this.smooth.window)) return;
     const size = this.sizeOf(this.rev);
     const dur = this.player?.duration;
     if (!size || !dur) return;
@@ -864,7 +882,7 @@ export class ReviewView {
     const file = await drive.get(this.file.id);
     this.file = file;
     const revs = await drive.revisions(file.id).catch(() => []);
-    if (revs.length) this.versions = revs.map((r, i) => ({ id: r.id, n: i + 1, label: `V${i + 1}`, modifiedTime: r.modifiedTime, name: r.originalFilename, size: r.size, user: r.lastModifyingUser?.displayName }));
+    if (revs.length) this.versions = revs.map((r, i) => ({ id: r.id, n: i + 1, label: `V${i + 1}`, modifiedTime: r.modifiedTime, name: r.originalFilename, size: r.size, mimeType: r.mimeType, user: r.lastModifyingUser?.displayName }));
     this.headRev = file.headRevisionId || this.headRev;
     this.store.ctx.versions = this.versions.length > 1 ? this.versions : null;
     if (jumpToHead) this.switchVersion(this.headRev, { force: true });
@@ -1080,6 +1098,8 @@ export class ReviewView {
     p.addEventListener('time', () => this.onTime());
     p.addEventListener('state', () => this.onState());
     p.addEventListener('buffer', () => this.showBuffered());
+    p.el.addEventListener?.('seeking', () => this.focusSmooth());
+    p.el.addEventListener?.('timeupdate', () => this.focusSmooth());
     p.addEventListener('waiting', (e) => {
       if (!this.local) this.watchStall(e.detail.waiting && !p.paused);
       if (e.detail.waiting && !p.paused) {

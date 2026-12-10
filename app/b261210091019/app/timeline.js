@@ -129,15 +129,23 @@ export class Timeline extends EventTarget {
     this.head.style.left = p + '%';
     this.track.setAttribute('aria-valuenow', String(Math.round(t)));
   }
+  // one bar per stretch that is here (a copy for smooth playback arrives in parts, from
+  // where you are watching on), at most 24: past that the last ones are drawn as one
   setBuffered(ranges) {
-    if (!this.duration || !ranges.length) {
-      this.buf.style.width = '0';
-      return;
+    const d = this.duration;
+    const segs = d ? ranges.filter(([a, b]) => b > a).slice() : [];
+    if (segs.length > 24) segs.splice(23, segs.length, [segs[23][0], segs[segs.length - 1][1]]);
+    this.bufs ||= [this.buf];
+    while (this.bufs.length < segs.length) {
+      const el = h('div', { class: 'tl-buf' });
+      this.track.insertBefore(el, this.prog);
+      this.bufs.push(el);
     }
-    // show the furthest contiguous buffer from the start of the first range
-    const last = ranges[ranges.length - 1];
-    this.buf.style.left = (ranges[0][0] / this.duration) * 100 + '%';
-    this.buf.style.width = ((last[1] - ranges[0][0]) / this.duration) * 100 + '%';
+    this.bufs.forEach((el, i) => {
+      const s = segs[i];
+      el.style.left = s ? (s[0] / d) * 100 + '%' : '0';
+      el.style.width = s ? ((s[1] - s[0]) / d) * 100 + '%' : '0';
+    });
   }
   // the range for the next comment (b null: only the in point is set so far)
   setRange(a, b) {

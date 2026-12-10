@@ -9,8 +9,9 @@ import { ReviewView } from './review.js';
 import { Uploads } from './uploads.js';
 import { PaywallView } from './pricing.js';
 import { noteReviewOpened, maybeAskFeedback, dismissAsk, trackUse } from './feedback.js';
-import { licenseStatus, refreshPricing, recheckLicense, useFreeReview } from '../lib/license.js';
+import { licenseStatus, refreshPricing, recheckLicense, useFreeReview, refreshFreeReviews } from '../lib/license.js';
 import { WEB } from '../lib/platform.js';
+import { sweepSmooth } from '../lib/smooth.js';
 
 // a saved client ID that is the built-in one is not your own app
 const ownId = (id) => (id && id !== DEFAULT_CLIENT_ID ? id : null);
@@ -18,6 +19,13 @@ const ownId = (id) => (id && id !== DEFAULT_CLIENT_ID ? id : null);
 const OWN_LISTS = new Set(['root', 'starred', 'recent', 'drives']);
 // yours: you own it, or it's in a shared drive where you can edit
 const ownFile = (f) => !!(f?.owners?.some((o) => o.me) || (f?.driveId && f?.capabilities?.canEdit));
+// the live notes' session, from the service worker (lib/fbauth.js): the free reviews are
+// counted for the Google account in the same database
+const liveToken = async (force) => {
+  const r = await chrome.runtime.sendMessage({ type: 'live:token', force: !!force });
+  if (!r?.ok) throw new Error(r?.error || 'no live sign-in');
+  return r.token;
+};
 
 function parseHash(hash) {
   const raw = (hash || '').replace(/^#\/?/, '');
@@ -63,8 +71,16 @@ class App {
     // answer still switches the screen (storage change below)
     await Promise.race([refreshPricing({ maxAge: 5 * 60_000 }).catch(() => {}), new Promise((r) => setTimeout(r, 800))]);
     this.lic = await licenseStatus().catch(() => null);
+    // free reviews used in another browser count here too: the account's count, waiting a
+    // moment at most (a late answer updates the screen through the storage change)
+    if (this.lic?.free?.on && this.account) {
+      await Promise.race([refreshFreeReviews(liveToken).catch(() => {}), new Promise((r) => setTimeout(r, 1000))]);
+      this.lic = await licenseStatus().catch(() => this.lic);
+    }
     // the license once a day, in the background
     recheckLicense().catch(() => {});
+    // copies for smooth playback left behind by a tab that closed with a review open
+    setTimeout(() => sweepSmooth().catch(() => {}), 3000);
     // minutes of use, toward asking for feedback (app/feedback.js)
     trackUse();
     setInterval(() => this.updateLicense(), 10 * 60_000);
@@ -153,8 +169,9 @@ class App {
     if (this.lic.pricing.freeReviewers && f.id && !ownFile(f)) return false;
     if (!this.freeMode) return true;
     const { total } = this.lic.free;
-    // (storage that fails lets the file open rather than lock someone out)
-    const got = await useFreeReview(key, total).catch(() => 'had');
+    // counted for the Google account (this browser's copy when the database can't be
+    // reached); storage that fails lets the file open rather than lock someone out
+    const got = await useFreeReview(key, total, liveToken).catch(() => 'had');
     if (got === 'new') {
       const st = await this.updateLicense();
       const n = Math.min(st?.free?.used || total, total);

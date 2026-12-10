@@ -622,7 +622,7 @@ export function openSettings(app) {
       emailGap,
       emailRow,
       h('span', null, ''),
-      check('smooth', 'Smooth playback: copy videos up to 1 GB to this computer while they are open'),
+      check('smooth', 'Smooth playback: copy videos (4K too) to this computer while they are open'),
       h('span', null, ''),
       check('dropFrame', 'Drop-frame timecode for 29.97 / 59.94'),
       WEB ? null : h('span', null, ''),

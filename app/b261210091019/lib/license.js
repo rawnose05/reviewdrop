@@ -156,34 +156,170 @@ export function trialMath({ start, now, last = 0 }, trialDays) {
 
 // ------------------------------------------------------------------ free reviews
 // Before a trial or a plan (Dodo's trial, started at checkout), the first few of your own
-// files open for review free (pricing `freeReviews`). The files that used one are kept in
-// local and sync storage under `freeReviews` ({ ids: [...] }, oldest first); either copy
-// counts, and a file on the list opens again free.
+// files open for review free (pricing `freeReviews`), counted for the Google account: the
+// live notes' database keeps, under free/<Firebase uid>, one code per file that used one
+// (slots s0-s19, each written once and never changed or removed; the rules are in
+// store/firebase/database.rules.json). A code is the start of a SHA-256 of the uid and the
+// file's key (a Drive file ID, or a local file's name, size and time), so the file can't be
+// read back from it. This browser keeps its own copy in local and sync storage under
+// `freeReviews`: { ids: the files it opened free, oldest first (either store counts),
+// acct: { uid, codes } the account's list as last read, email: the Google account it is
+// for (a copy for another account is not yours) }. When the database can't be reached, or
+// turns the list down, that copy decides, and what it took goes to the account the next
+// time there is room. Signing out clears it.
 const FREE_KEY = 'freeReviews';
 const FREE_MAX = 20;
-export async function freeReviewIds() {
-  const [l, s] = await Promise.all([
+const okId = (x) => typeof x === 'string' && !!x && x.length <= 300;
+const isCode = (x) => typeof x === 'string' && /^[0-9a-f]{32}$/.test(x);
+async function freeStored() {
+  const [l0, s0, me] = await Promise.all([
     chrome.storage.local.get(FREE_KEY).then((r) => r[FREE_KEY], () => null),
     chrome.storage.sync.get(FREE_KEY).then((r) => r[FREE_KEY], () => null),
+    chrome.storage.local.get('account').then((r) => r.account?.email || null, () => null),
   ]);
+  const own = (x) => (x && typeof x === 'object' && (!x.email || !me || x.email === me) ? x : null);
+  const [l, s] = [own(l0), own(s0)];
   const ids = [];
   for (const x of [...(Array.isArray(l?.ids) ? l.ids : []), ...(Array.isArray(s?.ids) ? s.ids : [])]) {
-    if (typeof x === 'string' && x && x.length <= 300 && !ids.includes(x)) ids.push(x);
+    if (okId(x) && !ids.includes(x)) ids.push(x);
   }
-  return ids.slice(0, FREE_MAX);
+  const a = l?.acct;
+  const acct = a && typeof a.uid === 'string' && a.uid && Array.isArray(a.codes) ? { uid: a.uid, codes: [...new Set(a.codes.filter(isCode))].slice(0, FREE_MAX) } : null;
+  return { ids: ids.slice(0, FREE_MAX), acct, me };
+}
+export async function freeReviewIds() {
+  return (await freeStored()).ids;
+}
+async function saveFree({ me }, ids, acct) {
+  ids = ids.slice(0, FREE_MAX);
+  const email = me ? { email: me } : {};
+  await chrome.storage.local.set({ [FREE_KEY]: { ids, ...(acct ? { acct } : {}), ...email } });
+  await chrome.storage.sync.set({ [FREE_KEY]: { ids, ...email } }).catch(() => {});
+}
+// the code for a file on an account (32 hex characters)
+export async function freeCode(uid, id) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`ReviewDrop free review v1|${uid}|${id}`));
+  return [...new Uint8Array(b, 0, 16)].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+// how many are used: the account's codes as last read, and this browser's files
+async function freeUsed({ ids, acct }) {
+  if (!acct) return ids.length;
+  const codes = new Set(acct.codes);
+  for (const id of ids) codes.add(await freeCode(acct.uid, id));
+  return codes.size;
+}
+
+// The account's list. getToken(force): the live notes' session ({ db, idToken, uid }); a
+// token that ran out is swapped for a new one once. Errors: code 'denied' (the database
+// turned it down), 'network', 'server'.
+const freeError = (code, message = code) => Object.assign(new Error(message), { code });
+async function freeCall(getToken, slot = '', body) {
+  for (let attempt = 0; ; attempt++) {
+    const t = await getToken(attempt > 0);
+    if (!t?.db || !t.uid || !t.idToken) throw freeError('server', 'no live sign-in');
+    const url = `${t.db}/free/${encodeURIComponent(t.uid)}${slot ? `/${slot}` : ''}.json?auth=${encodeURIComponent(t.idToken)}`;
+    let r;
+    try {
+      r = await fetch(url, {
+        method: body === undefined ? 'GET' : 'PUT',
+        headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        credentials: 'omit',
+        signal: AbortSignal.timeout(10000),
+      });
+    } catch {
+      throw freeError('network');
+    }
+    if (r.ok) {
+      const v = await r.json().catch(() => null);
+      const slots = {};
+      // (a slot with anything else in it still counts as taken)
+      if (body === undefined && v && typeof v === 'object') for (const [k, c] of Object.entries(v)) if (/^s1?[0-9]$/.test(k)) slots[k] = String(c);
+      return { uid: t.uid, slots };
+    }
+    let msg = '';
+    try {
+      msg = (await r.json()).error || '';
+    } catch {}
+    if (r.status === 401 && attempt === 0 && !/permission/i.test(msg)) continue;
+    throw freeError(/permission/i.test(msg) ? 'denied' : 'server', msg || `error ${r.status}`);
+  }
+}
+// Put a code in the first empty slot. A slot another browser filled meanwhile is turned
+// down: read the list again and take the next. Gives the list after, or null (all full).
+async function claimSlot(getToken, slots, code) {
+  for (let tries = 0; tries < 5; tries++) {
+    if (Object.values(slots).includes(code)) return slots;
+    const k = [...Array(FREE_MAX).keys()].find((i) => !(`s${i}` in slots));
+    if (k == null) return null;
+    try {
+      await freeCall(getToken, `s${k}`, code);
+      return { ...slots, [`s${k}`]: code };
+    } catch (e) {
+      if (e.code !== 'denied') throw e;
+      slots = (await freeCall(getToken)).slots;
+    }
+  }
+  throw freeError('server', 'the free reviews kept changing');
+}
+// Read the account's list and give it this browser's files it hasn't got yet, while there
+// is room: { uid, slots, ids } (ids: this browser's, none when they were another account's).
+async function freeOnAccount(getToken, total, st) {
+  let { uid, slots } = await freeCall(getToken);
+  const ids = !st.acct || st.acct.uid === uid ? st.ids : [];
+  for (const x of ids) {
+    if (Object.keys(slots).length >= total) break;
+    slots = (await claimSlot(getToken, slots, await freeCode(uid, x))) || slots;
+  }
+  return { uid, slots, ids };
 }
 
 // A file opening for review uses one of the `total` free reviews: 'had' (it has one
-// already), 'new' (it took one now) or false (they're all used).
-export async function useFreeReview(id, total) {
-  if (!id || typeof id !== 'string') return false;
-  const ids = await freeReviewIds();
-  if (ids.includes(id)) return 'had';
-  if (ids.length >= total) return false;
-  ids.push(id);
-  await chrome.storage.local.set({ [FREE_KEY]: { ids } });
-  await chrome.storage.sync.set({ [FREE_KEY]: { ids } }).catch(() => {});
+// already), 'new' (it took one now) or false (they're all used). getToken: the live notes'
+// session, for the account's count; without it, or when the database can't be reached or
+// turns it down, this browser's copy decides.
+export async function useFreeReview(id, total, getToken = null) {
+  if (!okId(id)) return false;
+  const st = await freeStored();
+  if (st.ids.includes(id)) return 'had';
+  if (st.acct && st.acct.codes.includes(await freeCode(st.acct.uid, id))) {
+    await saveFree(st, [...st.ids, id], st.acct);
+    return 'had';
+  }
+  if (getToken) {
+    try {
+      const a = await freeOnAccount(getToken, total, st);
+      const code = await freeCode(a.uid, id);
+      let got = false;
+      if (Object.values(a.slots).includes(code)) got = 'had';
+      else if (Object.keys(a.slots).length < total) {
+        const next = await claimSlot(getToken, a.slots, code);
+        if (next) {
+          a.slots = next;
+          got = 'new';
+        }
+      }
+      await saveFree(st, got ? [...a.ids, id] : a.ids, { uid: a.uid, codes: Object.values(a.slots) });
+      return got;
+    } catch {}
+  }
+  if ((await freeUsed(st)) >= total) return false;
+  await saveFree(st, [...st.ids, id], st.acct);
   return 'new';
+}
+
+// Read the account's count again (when ReviewDrop opens: free reviews used in another
+// browser show here too). Quietly does nothing when the database can't be reached.
+export async function refreshFreeReviews(getToken) {
+  const p = await pricing();
+  if (!(p.freeReviews > 0) || !getToken) return;
+  const st = await freeStored();
+  try {
+    const a = await freeOnAccount(getToken, p.freeReviews, st);
+    const codes = Object.values(a.slots);
+    const same = st.acct?.uid === a.uid && st.acct.codes.length === codes.length && codes.every((c) => st.acct.codes.includes(c)) && a.ids.length === st.ids.length;
+    if (!same) await saveFree(st, a.ids, { uid: a.uid, codes });
+  } catch {}
 }
 
 // ------------------------------------------------------------------ trial clock
@@ -252,14 +388,15 @@ export async function licenseStatus() {
   // free reviews: before a trial at checkout, never with a key here (a lapsed subscription
   // sees the plans)
   const freeOn = state === 'start' && !license?.key && p.freeReviews > 0;
-  const ids = freeOn ? await freeReviewIds() : [];
+  const fst = freeOn ? await freeStored() : { ids: [], acct: null };
+  const used = freeOn ? Math.min(await freeUsed(fst), p.freeReviews) : 0;
   return {
     state,
     pricing: p,
     trialDays: p.trialDays,
     daysLeft: t.daysLeft,
     day: t.day,
-    free: { on: freeOn, total: p.freeReviews, used: Math.min(ids.length, p.freeReviews), left: freeOn ? Math.max(0, p.freeReviews - ids.length) : 0, ids },
+    free: { on: freeOn, total: p.freeReviews, used, left: freeOn ? p.freeReviews - used : 0, ids: fst.ids },
     license: license?.key
       ? { masked: maskKey(license.key), valid: license.valid !== false, activatedAt: license.activatedAt || null, plan: license.plan || null, offAt: license.offAt || null }
       : null,
