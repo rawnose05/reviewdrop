@@ -6,7 +6,7 @@
 import { setBackground, APP_BASE } from './shim.js';
 import { getToken, signIn, signOut, authState, connectWholeDrive, AuthError } from '../lib/auth.js';
 import { endpoints } from '../lib/config.js';
-import { liveToken, liveSignOut } from '../lib/fbauth.js';
+import { liveToken, liveSignOut, recordSignIn } from '../lib/fbauth.js';
 import { checkAll, addWatch, removeWatch, markSeen, markRead, resetWatch, updateBadge } from '../lib/watch.js';
 import { refreshPricing, recheckLicense } from '../lib/license.js';
 import { openPicker } from './picker.js';
@@ -24,6 +24,7 @@ async function run(msg) {
       const r = await signIn({ switchAccount: !!msg.switchAccount });
       if (before?.email && before.email !== r.account.email) await resetWatch();
       checkAll({ force: true }).catch(() => {});
+      recordSignIn().catch(() => {}); // the sign-in goes on the project's user list
       return r;
     }
     case 'auth:drive-all': {
@@ -108,6 +109,8 @@ function checks() {
     recheckLicense().catch(() => {});
   };
   return new Promise(() => {
+    // signed in from before sign-ins were recorded: put this account on the user list once
+    setTimeout(() => recordSignIn({ fresh: false }).catch(() => {}), 5_000);
     setTimeout(tick, 15_000);
     setInterval(tick, 60_000);
   });

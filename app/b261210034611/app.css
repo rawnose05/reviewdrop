@@ -917,6 +917,20 @@ a.pw-cta:hover { text-decoration: none; }
 .pw-cta:disabled { opacity: 0.45; cursor: default; }
 .pw-cta:focus-visible { outline: 2px solid var(--soft); outline-offset: 3px; }
 .pw-terms { color: var(--text-3); font-size: 12.5px; line-height: 1.5; margin: 0 2px; }
+/* the launch code: a coupon with a dashed edge, the code, what it gives and a copy button */
+.pw-promo { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; border: 1.5px dashed #4a4a52; border-radius: 12px; }
+.pw-promo-ic { flex: none; color: var(--soft); display: grid; place-items: center; }
+.pw-promo-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pw-promo-code { font: 700 15px/1.25 var(--mono); color: #fff; }
+.pw-promo-text p { color: var(--text-3); font-size: 12.5px; line-height: 1.45; text-wrap: pretty; }
+.pw-promo-copy {
+  flex: none; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--s3); color: #fff;
+  display: inline-flex; align-items: center; gap: 6px; font: 700 13px/1 var(--font); cursor: pointer;
+  transition-property: background-color, transform; transition-duration: 140ms; transition-timing-function: ease-out;
+}
+.pw-promo-copy:hover { background: var(--track); }
+.pw-promo-copy:active { transform: scale(0.96); }
+.pw-promo-copy:focus-visible { outline: 2px solid var(--soft); outline-offset: 2px; }
 .pw-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: -4px 2px 0; }
 .pw-links .linkbtn { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(255, 255, 255, 0.25); }
 .pw-links .linkbtn:hover { text-decoration-color: currentColor; }
@@ -934,6 +948,56 @@ a.pw-cta:hover { text-decoration: none; }
 .chip.trial-chip .ic { color: var(--soft); }
 .chip.trial-chip.soon, .chip.trial-chip.soon .ic { color: var(--gold); }
 .paywall { padding: 6px var(--edge) 28px; display: flex; flex-direction: column; gap: 18px; max-width: 480px; margin: 0 auto; width: 100%; }
+
+/* ---------- feedback: the form, and the pop-up that asks (app/feedback.js) ----------
+   Five stars that fill in turn when picked (the filled star scales and sharpens in over
+   the outline), a text box, and a small card in the corner that rises in on its own. */
+.fb-form { display: flex; flex-direction: column; gap: 10px; }
+.fb-stars { display: flex; gap: 2px; margin: 0 0 2px -6px; }
+.fb-star {
+  position: relative; width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 10px;
+  background: none; color: #5c5c64; cursor: pointer;
+  transition-property: color, transform; transition-duration: 140ms; transition-timing-function: ease-out;
+}
+.fb-star .ic { grid-area: 1 / 1; }
+.fb-star .ic:last-child {
+  color: var(--gold); opacity: 0; scale: 0.25; filter: blur(4px);
+  transition-property: opacity, scale, filter; transition-duration: 220ms; transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+.fb-star.on .ic:last-child { opacity: 1; scale: 1; filter: blur(0); }
+/* picking fills them one after another, left to right */
+.fb-star:nth-child(2) .ic:last-child { transition-delay: 35ms; }
+.fb-star:nth-child(3) .ic:last-child { transition-delay: 70ms; }
+.fb-star:nth-child(4) .ic:last-child { transition-delay: 105ms; }
+.fb-star:nth-child(5) .ic:last-child { transition-delay: 140ms; }
+.fb-star:hover { color: var(--text-2); }
+.fb-star:active { transform: scale(0.96); }
+.fb-star:focus-visible { outline: 2px solid var(--soft); outline-offset: 0; }
+.fb-text { min-height: 96px; }
+.fb-mail span { font-size: 12.5px; color: var(--text-2); overflow-wrap: anywhere; }
+.fb-fine { font-size: 12px; color: var(--text-3); }
+.fb-fine a { color: var(--soft); }
+.fb-ask {
+  position: fixed; right: 12px; bottom: calc(12px + var(--dock, 0px)); z-index: var(--z-tray); width: min(320px, calc(100vw - 24px));
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px 16px 12px;
+  border-radius: var(--r-xl); border: 1px solid transparent; background: var(--card) padding-box, var(--rim) border-box;
+  box-shadow: var(--shadow); animation: fb-in 320ms var(--ease) both;
+}
+.fb-ask.out { animation: fb-out 160ms ease-out both; pointer-events: none; }
+.fb-ask-ic { width: 36px; height: 36px; border-radius: 50%; background: var(--block); color: #fff; display: grid; place-items: center; margin-bottom: 4px; }
+.fb-ask h2 { font-size: 15px; font-weight: 700; color: #fff; line-height: 1.3; padding-right: 26px; text-wrap: balance; }
+.fb-ask p { font-size: 12.5px; color: var(--text-3); line-height: 1.45; }
+.fb-ask .fb-stars { margin: 2px 0 0 -8px; }
+.fb-ask-close { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; border: 0; border-radius: 50%; background: none; color: var(--text-3); display: grid; place-items: center; cursor: pointer; }
+.fb-ask-close:hover { background: rgba(255, 255, 255, 0.08); color: var(--text); }
+.fb-ask-close:focus-visible { outline: 2px solid var(--soft); outline-offset: 0; }
+.fb-ask-later { font-size: 12.5px; }
+@keyframes fb-in { from { opacity: 0; transform: translateY(16px); } }
+@keyframes fb-out { to { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .fb-ask, .fb-ask.out { animation: none; }
+  .fb-star .ic:last-child { transition: none; }
+}
 
 /* ---------- wide layout (tab, or a widened side panel) ---------- */
 @media (min-width: 900px) {

@@ -600,7 +600,7 @@
     const y = open.find((x) => x.per === 'year' && x !== m);
     // the trial on Dodo's checkout takes a card and bills when it ends
     document.getElementById('price-line').textContent = p.trialAtCheckout === true
-      ? `${days}-day free trial, then ${m.price} a ${m.per}${y ? ` or ${y.price} a year` : ''}. Cancel anytime.`
+      ? `${days}-day free trial (one per person), then ${m.price} a ${m.per}${y ? ` or ${y.price} a year` : ''}. Cancel anytime.`
       : `Free for ${days} days, then ${m.price} a ${m.per}. Sign in with your Google account.`;
     const c = p.promo;
     if (c && /^[A-Z0-9]{3,32}$/.test(c.code || '') && typeof c.text === 'string' && c.text.length <= 90 && (!c.plan || open.some((x) => x.id === c.plan))) {

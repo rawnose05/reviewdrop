@@ -15,6 +15,18 @@ export const daysText = (st) => (st.daysLeft <= 1 ? 'Last day' : `${st.daysLeft}
 const freeWhat = (st) => (st.trialDays === 7 ? 'free week' : 'free trial');
 const planName = (plan) => (plan?.per === 'year' ? 'Yearly' : 'Monthly');
 const each = (per) => (per === 'year' ? 'a year' : 'a month');
+// A trial to start at Dodo's checkout (no key here, never had one): the button says so.
+const trialToStart = (st) => st.state === 'start' && !st.license;
+// the day a trial started now ends, as Dodo's checkout says it ("from 17 Dec")
+const trialEnd = (st) => new Date(Date.now() + st.trialDays * 86_400_000).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+// the launch code, when it is for this plan (or any) and its plan can be bought
+function promoFor(p, planId) {
+  const c = p?.promo;
+  if (!c) return null;
+  const open = openPlans(p);
+  if (c.plan) return c.plan === (planId ?? c.plan) && open.some((x) => x.id === c.plan) ? c : null;
+  return open.length ? c : null;
+}
 let seq = 0;
 
 // ------------------------------------------------------------------ shapes
@@ -52,13 +64,40 @@ const fall = () =>
     h('span', { class: 'po-drop' }, svg('svg', { viewBox: '0 0 11 17.5' }, svg('path', { d: DROP }))));
 
 // ------------------------------------------------------------------ actions
-// Dodo's checkout in a new tab. ReviewDrop unlocks by itself once the payment is through.
-async function buy(planId) {
+// Dodo's checkout in a new tab. ReviewDrop unlocks by itself once the trial has started
+// (or the payment is through).
+async function buy(planId, st) {
   const url = await checkoutUrl(planId);
   if (!url) return toast('Plans aren’t open yet. Try again later.', { kind: 'error' });
   await chrome.tabs.create({ url });
-  const t = toast('Checkout is open in a new tab. ReviewDrop unlocks by itself once you’ve paid.', { kind: 'ok', timeout: 7000 });
+  const promo = promoFor(st?.pricing, planId);
+  const code = promo ? ` Enter ${promo.code} there under “Have a discount code?”.` : '';
+  // (with a trial used up before, checkout takes the first payment at once)
+  const done = st && trialToStart(st) ? 'ReviewDrop unlocks by itself as soon as checkout is done.' : 'ReviewDrop unlocks by itself once you’ve paid.';
+  const t = toast(`Checkout is open in a new tab.${code} ${done}`, { kind: 'ok', timeout: promo ? 10000 : 7000 });
   t?.classList.add('checkout-toast'); // goes as soon as ReviewDrop unlocks (main.js)
+}
+
+// The launch code with a copy button: Dodo's checkout takes it under "Have a discount
+// code?" (a payment link can't bring it along).
+function promoRow(promo) {
+  const label = h('span', null, 'Copy');
+  const copy = h('button', { type: 'button', class: 'pw-promo-copy', 'aria-label': `Copy the code ${promo.code}` }, icon('copy', 14), label);
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(promo.code);
+      label.textContent = 'Copied';
+    } catch {
+      label.textContent = 'Select it';
+    }
+  });
+  return h(
+    'div',
+    { class: 'pw-promo' },
+    h('span', { class: 'pw-promo-ic' }, icon('tag', 18)),
+    h('div', { class: 'pw-promo-text' }, h('b', { class: 'pw-promo-code' }, promo.code), h('p', null, `${promo.text} Enter it at checkout.`)),
+    copy
+  );
 }
 
 async function remove(close) {
@@ -141,6 +180,13 @@ function noteCard(st, { file } = {}) {
     ic = 'lock';
     title = `Your ${freeWhat(st)} is over`;
     text = `${file?.name ? `“${file.name}” is yours. ` : ''}Pick a plan to keep reviewing your own files.${p.freeReviewers ? ' Files people send you stay free.' : ''}`;
+  } else if (st.state === 'start') {
+    // the trial is Dodo's: it starts at checkout, with a card, and bills when it ends
+    ic = 'bell';
+    title = 'A stress-free trial';
+    // Dodo gives each person one trial per plan ("Prevent trial misuse"): someone who had
+    // one pays at checkout
+    text = `${file?.name ? `“${file.name}” is yours: start your trial to review it. ` : ''}${st.trialDays} days free, one trial per person. Nothing is charged before ${trialEnd(st)}, and you can cancel anytime until then.${p.freeReviewers ? ' Files people send you stay free.' : ''}`;
   } else {
     ic = 'bell';
     title = 'A stress-free trial';
@@ -207,21 +253,26 @@ export function planCard(app, st, { where = 'dialog', close, file } = {}) {
       plans.map((x, i) => planOption(x, { name, checked: i === 0, saving }))
     );
     parts.push(group);
+    const promo = soon ? null : promoFor(p);
+    if (promo) parts.push(promoRow(promo));
     const chosen = () => plans.find((x) => x.id === group.querySelector('.po-input:checked')?.value) || plans[0];
     const label = h('span', { class: 'btn-label' });
     cta = h('button', { type: 'button', class: 'pw-cta' }, label);
+    const trial = !soon && trialToStart(st);
     const sync = () => {
       const c = chosen();
-      label.textContent = soon ? 'Plans open soon' : `Subscribe for ${c.price} ${each(c.per)}`;
+      label.textContent = soon ? 'Plans open soon' : trial ? `Start ${st.trialDays}-day free trial` : `Subscribe for ${c.price} ${each(c.per)}`;
       terms.textContent = soon
         ? 'Plans renew automatically until you cancel. Cancel anytime.'
-        : `Your plan renews automatically every ${c.per} until you cancel. Cancel anytime. Secure checkout by Dodo Payments; your key also comes by email.`;
+        : trial
+          ? `${st.trialDays} days free, then ${c.price} ${each(c.per)}, renewing until you cancel. Checkout asks for a card; cancel before ${trialEnd(st)} and you aren’t charged. One free trial per person: if you’ve had one, you pay at checkout. Secure checkout by Dodo Payments; your key also comes by email.`
+          : `Your plan renews automatically every ${c.per} until you cancel. Cancel anytime. Secure checkout by Dodo Payments; your key also comes by email.`;
     };
     const terms = h('p', { class: 'pw-terms' });
     group.addEventListener('change', sync);
     if (soon) cta.disabled = true;
     else {
-      cta.addEventListener('click', () => buy(chosen()?.id));
+      cta.addEventListener('click', () => buy(chosen()?.id, st));
       cta.setAttribute('autofocus', '');
     }
     parts.push(cta, terms);
@@ -274,12 +325,13 @@ export function planMenuItem(app) {
   const st = app.lic;
   if (!st) return null;
   const mine = st.license?.plan && st.pricing.plans.find((x) => x.id === st.license.plan);
-  const hint = st.state === 'licensed' ? (mine ? planName(mine) : 'Unlocked') : st.state === 'trial' ? daysText(st) : st.state === 'off' ? 'Free for now' : 'Trial over';
+  const hint = st.state === 'licensed' ? (mine ? planName(mine) : 'Unlocked') : st.state === 'trial' ? daysText(st) : st.state === 'off' ? 'Free for now' : st.state === 'start' ? (st.license ? 'Not active' : 'Free trial') : 'Trial over';
   return { label: 'Plan and license', icon: 'key', hint, onClick: () => openPricing(app) };
 }
 
-// After the trial, without a license: the plans, in place of the screen. `file`: your
-// own file or folder that was asked for.
+// Without a license or a trial running here (the one counted here is over, or Dodo's is
+// still to start): the plans, in place of the screen. `file`: your own file or folder
+// that was asked for.
 export class PaywallView {
   constructor(app, { file } = {}) {
     this.app = app;

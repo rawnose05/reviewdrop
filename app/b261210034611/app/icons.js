@@ -67,6 +67,8 @@ export const ICONS = {
   drive: `<path d="M5.8 2.8h4.4l4 7-2.2 3.4H4l-2.2-3.4z"/><path d="M5.8 2.8l4.3 7.4M1.8 9.8h8.3M10.2 2.8L5.9 10.2"/>`,
   user: `<circle cx="8" cy="5.6" r="2.6"/><path d="M3 13.2c.7-2.4 2.6-3.8 5-3.8s4.3 1.4 5 3.8"/>`,
   tab: `<rect x="2" y="3" width="12" height="10" rx="1.4"/><path d="M2 6h12M5.5 3v3"/>`,
+  tag: `<path d="M2.6 8.3V3.6a1 1 0 0 1 1-1h4.7l5.1 5.1a1 1 0 0 1 0 1.4l-4.6 4.6a1 1 0 0 1-1.4 0z"/><circle cx="5.7" cy="5.7" r="1.1"/>`,
+  chat: `<path d="M2.6 4.1c0-.7.6-1.3 1.3-1.3h8.2c.7 0 1.3.6 1.3 1.3v5.5c0 .7-.6 1.3-1.3 1.3H7.3l-3 2.3V10.9h-.4c-.7 0-1.3-.6-1.3-1.3z"/>`,
 };
 
 export function icon(name, size = 16) {

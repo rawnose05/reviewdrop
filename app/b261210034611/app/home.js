@@ -4,6 +4,7 @@ import { parseDriveUrl } from '../lib/driveurl.js';
 import { statusOf } from '../lib/config.js';
 import { VERB_SHORT, eventText, clip, unreadCount } from '../lib/activity.js';
 import { trialChip, planMenuItem } from './pricing.js';
+import { openFeedback } from './feedback.js';
 import { chooseAndOpen, showWholeDrive } from './picker.js';
 import { wholeDriveApproved } from '../lib/license.js';
 import { WEB } from '../lib/platform.js';
@@ -66,6 +67,7 @@ export function accountButton(app) {
       a && !app.driveAll ? { label: 'Show my whole Drive', icon: 'drive', onClick: () => showWholeDrive(app) } : null,
       { label: 'Settings', icon: 'settings', onClick: () => openSettings(app) },
       { label: 'Keyboard shortcuts', icon: 'keyboard', onClick: () => openShortcuts() },
+      a ? { label: 'Send feedback', icon: 'chat', onClick: () => openFeedback(app) } : null,
       { label: 'Switch Google account', icon: 'user', onClick: () => signIn(app, true).catch((e) => toast(e.message, { kind: 'error' })) },
       { sep: true },
       { label: 'Sign out', icon: 'signout', danger: true, onClick: () => signOut(app) },

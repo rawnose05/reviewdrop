@@ -100,6 +100,13 @@ export const PRICING = {
   // https://customer.dodopayments.com/login/<business id>. Empty: the receipt email's link.
   portal: '',
   trialDays: 7,
+  // Where the free trial runs. true: on Dodo's checkout, with a card (the Dodo products
+  // have trialDays of trial and charge when it ends); your own files wait until it is
+  // started. false: counted here, no card, and the plans after it.
+  trialAtCheckout: false,
+  // A launch code people type at Dodo's checkout (payment links can't carry one), set up
+  // on Dodo as a discount: { code, text (what it gives), plan (the plan id it is for) }.
+  promo: null,
   freeReviewers: true, // after the trial, files other people send you still open free
   // Google's approval of ReviewDrop for whole-Drive access. Until then Google warns before
   // that permission, so sign-in asks only for the files people choose and the whole Drive

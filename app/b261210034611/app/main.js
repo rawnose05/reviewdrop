@@ -8,6 +8,7 @@ import { FolderView } from './folder.js';
 import { ReviewView } from './review.js';
 import { Uploads } from './uploads.js';
 import { PaywallView } from './pricing.js';
+import { noteReviewOpened, maybeAskFeedback, dismissAsk } from './feedback.js';
 import { licenseStatus, refreshPricing, recheckLicense } from '../lib/license.js';
 import { WEB } from '../lib/platform.js';
 
@@ -120,14 +121,15 @@ class App {
   }
 
   // ---------- free trial and license
-  // The trial is over and there is no license (pricing on).
-  get expired() {
-    return this.lic?.state === 'expired';
+  // No license while pricing is on, and no trial running here: the one counted here is
+  // over ('expired'), or the trial is Dodo's and hasn't been started at checkout ('start').
+  get locked() {
+    return this.lic?.state === 'expired' || this.lic?.state === 'start';
   }
-  // After the trial your own files lock. With freeReviewers, files other people own (sent
+  // Then your own files wait for a plan. With freeReviewers, files other people own (sent
   // to you for review) still open, like a reviewer on Frame.io never pays.
   lockedFile(f) {
-    if (!this.expired || !f) return false;
+    if (!this.locked || !f) return false;
     if (!this.lic.pricing.freeReviewers) return true;
     return !!(f.owners?.some((o) => o.me) || (f.driveId && f.capabilities?.canEdit));
   }
@@ -194,11 +196,11 @@ class App {
     this._navCount = (this._navCount || 0) + 1;
     const { parts, query } = parseHash(location.hash);
     const [name, id] = parts;
-    // After the free trial without a license, the paywall stands in for your own screens.
-    // With freeReviewers, a file or folder someone sent you still opens (the review and
-    // folder screens check who owns it) and so does Shared with me.
+    // Without a license or a trial, the plans stand in for your own screens. With
+    // freeReviewers, a file or folder someone sent you still opens (the review and folder
+    // screens check who owns it) and so does Shared with me.
     const free = this.lic?.pricing?.freeReviewers && ((name === 'r' && id) || (name === 'f' && id && !OWN_LISTS.has(id) && !id.startsWith('search:')));
-    const wall = this.expired && !free;
+    const wall = this.locked && !free;
     let view;
     if (name === 'local') {
       view = wall ? new PaywallView(this) : this.localFile ? new ReviewView(this, { local: true, file: this.localFile, ...query }) : new HomeView(this);
@@ -232,6 +234,15 @@ class App {
     this.view = view;
     this.viewHost.append(view.el);
     Promise.resolve(view.mount?.()).catch((e) => this.handleError(e));
+    // feedback: a review counts toward asking (the pop-up never sits over one); a calm
+    // screen asks when it's time (app/feedback.js)
+    clearTimeout(this.askTimer);
+    if (view instanceof ReviewView) {
+      dismissAsk();
+      if (!view.local) noteReviewOpened().catch(() => {});
+    } else if (view instanceof HomeView || view instanceof FolderView || view instanceof PaywallView) {
+      this.askTimer = setTimeout(() => this.view === view && maybeAskFeedback(this).catch(() => {}), 2500);
+    }
   }
 
   handleError(e, where) {
