@@ -8,8 +8,9 @@
 import { h, btn, icon, dialog, toast, confirmDialog } from './ui.js';
 import { brandMark, accountButton } from './home.js';
 import { checkoutUrl, activateKey, removeLicense, recheckLicense, openPlans, perMonth, yearlySaving } from '../lib/license.js';
+import { SITE } from '../lib/config.js';
 
-const PRIVACY = 'https://rawnose05.github.io/reviewdrop/privacy.html';
+const PRIVACY = `${SITE}privacy`;
 export const daysText = (st) => (st.daysLeft <= 1 ? 'Last day' : `${st.daysLeft} days left`);
 const freeWhat = (st) => (st.trialDays === 7 ? 'free week' : 'free trial');
 const planName = (plan) => (plan?.per === 'year' ? 'Yearly' : 'Monthly');

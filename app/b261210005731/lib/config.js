@@ -33,6 +33,17 @@ export const FIREBASE = {
   db: 'https://reviewdrop-516822-default-rtdb.asia-southeast1.firebasedatabase.app',
 };
 
+// Email alerts: the ReviewDrop alerts service (alerts/ in the repo, a Cloudflare Worker).
+// It emails the people who turned alerts on for a video when someone else leaves a note
+// there. Empty: there is no service yet, and nothing about email alerts shows.
+export const ALERTS = {
+  api: '',
+};
+
+// The ReviewDrop website (store/site/, on Cloudflare Pages). The old address,
+// rawnose05.github.io/reviewdrop/, still serves the same pages and forwards here.
+export const SITE = 'https://reviewdrop.app/';
+
 // Google's file picker, hosted on the ReviewDrop site (store/site/pick/): Google's
 // picker script can't run inside an extension page. The picker key is limited to the
 // Picker API on the ReviewDrop site; appId is the Google project's number, so the files
@@ -40,7 +51,7 @@ export const FIREBASE = {
 export const PICKER = {
   apiKey: 'AIzaSyBnKO7uu7_6AWUUPaQRUvFbyuyicXBbbmQ',
   appId: '284346317263',
-  page: 'https://rawnose05.github.io/reviewdrop/pick/',
+  page: `${SITE}pick/`,
 };
 
 // The built-in Google sign-in (the ReviewDrop project's own "Web application"
@@ -64,7 +75,7 @@ export async function storeLink() {
 // (store/site/r/index.html) opens the file straight in the visitor's ReviewDrop, or
 // shows how to add it. The file ID rides after the #, which browsers never send to
 // the site. It opens for anyone the Drive file is shared with.
-export const REVIEW_PAGE = 'https://rawnose05.github.io/reviewdrop/r/';
+export const REVIEW_PAGE = `${SITE}r/`;
 export async function reviewLink({ id, name, comment, folder = false }) {
   const { reviewPage } = await endpoints();
   const q = new URLSearchParams();
@@ -98,9 +109,9 @@ export const PRICING = {
   // drops the notes about Google's warning.
   wholeDriveApproved: false,
 };
-export const PRICING_URL = 'https://rawnose05.github.io/reviewdrop/pricing.json';
+export const PRICING_URL = `${SITE}pricing.json`;
 // where Dodo sends the buyer after paying: the page hands the license key to ReviewDrop
-export const PAID_PAGE = 'https://rawnose05.github.io/reviewdrop/paid/';
+export const PAID_PAGE = `${SITE}paid/`;
 
 export const STATUS = [
   { id: 'none', label: 'No status', color: '#2b3342', ink: '#cfd6e2' },
@@ -165,6 +176,7 @@ export async function endpoints() {
     fbDb: dev ? dev.fbDb || '' : FIREBASE.db,
     fbKey: dev ? dev.fbKey || '' : FIREBASE.apiKey,
     pickerPage: dev ? dev.pickerPage || `${dev.api}/reviewdrop/pick/` : PICKER.page,
+    alerts: dev ? dev.alerts || '' : ALERTS.api,
     dev: !!dev,
   };
 }

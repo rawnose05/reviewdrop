@@ -223,6 +223,10 @@ export class LiveStore extends EventTarget {
   emit(detail = {}) {
     this.dispatchEvent(new CustomEvent('change', { detail }));
   }
+  // what you just wrote, for email alerts (lib/alerts.js): { note, reply?, edit?, gone? }
+  wrote(detail) {
+    this.dispatchEvent(new CustomEvent('wrote', { detail }));
+  }
   async token(force = false) {
     const t = await this.tokenFn({ force });
     this.me.uid = t.uid;
@@ -380,6 +384,7 @@ export class LiveStore extends EventTarget {
     await this.write('PUT', `/${id}`, n);
     this.local(`/${id}`, this.stamp(n));
     this.emit({ reason: 'add', id });
+    this.wrote({ note: id });
     return this.items.get(id);
   }
   decide({ st, note = '', rev = null }) {
@@ -408,11 +413,13 @@ export class LiveStore extends EventTarget {
     await this.write('PATCH', `/${id}`, patch);
     this.local(`/${id}`, this.stamp(patch), true);
     this.emit({ reason: 'edit', id });
+    this.wrote({ note: id, edit: true });
   }
   async remove(id) {
     await this.write('DELETE', `/${id}`);
     this.local(`/${id}`, null);
     this.emit({ reason: 'remove', id });
+    this.wrote({ note: id, gone: true });
   }
   async reply(id, text) {
     const rid = newId();
@@ -420,17 +427,20 @@ export class LiveStore extends EventTarget {
     await this.write('PATCH', `/${id}`, patch);
     this.local(`/${id}`, this.stamp(patch), true);
     this.emit({ reason: 'reply', id });
+    this.wrote({ note: id, reply: rid });
   }
   async editReply(id, rid, text) {
     const patch = { [`rp/${rid}/tx`]: String(text).trim().slice(0, 8000), [`rp/${rid}/ed`]: SERVER_TIME, up: SERVER_TIME };
     await this.write('PATCH', `/${id}`, patch);
     this.local(`/${id}`, this.stamp(patch), true);
     this.emit({ reason: 'reply-edit', id });
+    this.wrote({ note: id, reply: rid, edit: true });
   }
   async removeReply(id, rid) {
     await this.write('DELETE', `/${id}/rp/${rid}`);
     this.local(`/${id}/rp/${rid}`, null);
     this.emit({ reason: 'reply-remove', id });
+    this.wrote({ note: id, reply: rid, gone: true });
   }
   async setResolved(id, resolved) {
     const rid = newId();
@@ -445,8 +455,10 @@ export class LiveStore extends EventTarget {
   // comment's { t, fps }, kept when the thread opens.
   async threadReply(driveId, text, seed = {}) {
     if (!this.me.uid) await this.token();
-    await this.toThread(driveId, { [`rp/${newId()}`]: replyPayload(text, this.me) }, seed);
+    const rid = newId();
+    await this.toThread(driveId, { [`rp/${rid}`]: replyPayload(text, this.me) }, seed);
     this.emit({ reason: 'reply', id: driveId });
+    this.wrote({ note: threadKey(driveId), reply: rid });
   }
   async threadResolve(driveId, resolved, seed = {}) {
     if (!this.me.uid) await this.token();
