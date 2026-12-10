@@ -1,5 +1,5 @@
 // The review screen: player + timeline + comments + drawing + versions + compare.
-import { h, btn, icon, menu, dialog, toast, avatar, colorFor, timeAgo, shortDate, linkify, copyText, confirmDialog, isTyping, clamp, emptyState, fmtBytes } from './ui.js';
+import { h, btn, icon, menu, dialog, toast, avatar, colorFor, timeAgo, shortDate, linkify, copyText, confirmDialog, isTyping, clamp, emptyState, fmtBytes, MOD_KEY } from './ui.js';
 import { Player } from './player.js';
 import { Timeline } from './timeline.js';
 import { DriveStore, LocalStore, NotesStore } from '../lib/stores.js';
@@ -58,8 +58,9 @@ export class ReviewView {
     this.sort = app.settings.sort === 'newest' || app.settings.sort === 'oldest' || app.settings.sort === 'author' ? app.settings.sort : 'time';
     this.attachTime = true;
     this.range = { a: null, b: null };
-    // f = the frame a finished, unsent drawing was made on (it only shows on that frame)
-    this.draw = { on: false, tool: 'arrow', color: COLORS[0], strokes: [], live: null, f: null };
+    // f = the frame a finished, unsent drawing was made on (it only shows on that frame);
+    // past = the strokes before each change, newest last, for Undo and Ctrl+Z
+    this.draw = { on: false, tool: 'arrow', color: COLORS[0], strokes: [], past: [], live: null, f: null };
     // a comment drawing put on the picture with its Drawing chip: { id, seen }
     this.drawFor = null;
     // what the drawing layer holds right now: '', 'edit', 'draft' or 'c:<comment id>'
@@ -1376,23 +1377,36 @@ export class ReviewView {
   }
 
   // ------------------------------------------------------------------ drawing
+  // Three groups: shapes, colours, then Undo / Clear / Done. They sit on one row when the
+  // panel is wide; in a narrow panel the colours take the second row (app.css).
   buildDrawbar() {
     const bar = h('div', { class: 'drawbar hidden', role: 'toolbar', 'aria-label': 'Drawing tools' });
     this.toolBtns = {};
+    const tools = h('div', { class: 'db-tools', role: 'group', 'aria-label': 'Shape' });
     for (const t of Object.keys(TOOL_ICONS)) {
       const b = btn({ icon: TOOL_ICONS[t], kind: 'ghost sm', aria: t === 'pen' ? 'Pen' : t[0].toUpperCase() + t.slice(1), pressed: t === this.draw.tool, onClick: () => this.setTool(t) });
       this.toolBtns[t] = b;
-      bar.append(b);
+      tools.append(b);
     }
-    bar.append(h('span', { class: 'sep' }));
     this.swatches = COLORS.map((c) =>
       h('button', { type: 'button', class: 'swatch', 'aria-label': `Colour ${c}`, 'aria-pressed': String(c === this.draw.color), onClick: () => this.setColor(c) }, h('span', { style: { background: c } }))
     );
-    bar.append(...this.swatches, h('span', { class: 'sep' }));
+    this.undoBtn = btn({ icon: 'undo', kind: 'ghost sm', aria: 'Undo', title: `Undo (${MOD_KEY}+Z)`, disabled: true, onClick: () => this.undoDrawing() });
+    this.clearBtn = btn({ icon: 'trash', kind: 'ghost sm', aria: 'Clear drawing', disabled: true, onClick: () => this.clearDrawing() });
     bar.append(
-      btn({ icon: 'undo', kind: 'ghost sm', aria: 'Undo', onClick: () => { this.draw.strokes.pop(); this.redrawDrawing(); this.updateDrawBtn(); } }),
-      btn({ icon: 'trash', kind: 'ghost sm', aria: 'Clear drawing', onClick: () => { this.draw.strokes = []; this.redrawDrawing(); this.updateDrawBtn(); } }),
-      btn({ icon: 'check', kind: 'primary sm', aria: 'Done drawing', onClick: () => { this.toggleDraw(false); this.ta?.focus(); } })
+      h(
+        'div',
+        { class: 'db-row' },
+        tools,
+        h('div', { class: 'db-colors', role: 'group', 'aria-label': 'Colour' }, this.swatches),
+        h(
+          'div',
+          { class: 'db-actions' },
+          this.undoBtn,
+          this.clearBtn,
+          btn({ label: 'Done', kind: 'sm', title: 'Done drawing (Esc)', onClick: () => { this.toggleDraw(false); this.ta?.focus(); } })
+        )
+      )
     );
     return bar;
   }
@@ -1403,6 +1417,25 @@ export class ReviewView {
   setColor(c) {
     this.draw.color = c;
     this.swatches.forEach((s, i) => s.setAttribute('aria-pressed', String(COLORS[i] === c)));
+  }
+  // every change keeps the strokes it replaced, so Undo takes back a stroke or a Clear
+  addStroke(s) {
+    this.draw.past.push(this.draw.strokes);
+    if (this.draw.past.length > 200) this.draw.past.shift();
+    this.draw.strokes = [...this.draw.strokes, s];
+  }
+  undoDrawing() {
+    if (!this.draw.past.length) return;
+    this.draw.strokes = this.draw.past.pop();
+    this.redrawDrawing();
+    this.updateDrawBtn();
+  }
+  clearDrawing() {
+    if (!this.draw.strokes.length) return;
+    this.draw.past.push(this.draw.strokes);
+    this.draw.strokes = [];
+    this.redrawDrawing();
+    this.updateDrawBtn();
   }
   toggleDraw(force) {
     if (!this.store?.canComment) return;
@@ -1428,6 +1461,9 @@ export class ReviewView {
     this.updateChip();
   }
   updateDrawBtn() {
+    // Undo and Clear wake up once there is something to take back
+    if (this.undoBtn) this.undoBtn.disabled = !this.draw.past.length;
+    if (this.clearBtn) this.clearBtn.disabled = !this.draw.strokes.length;
     if (!this.drawBtn) return;
     this.drawBtn.setAttribute('aria-pressed', String(this.draw.on));
     const kept = !this.draw.on && this.draw.strokes.length > 0;
@@ -1477,7 +1513,7 @@ export class ReviewView {
       if (!s) return;
       this.draw.live = null;
       const big = s.k === 'pen' ? s.p.length >= 4 : Math.hypot(s.p[2] - s.p[0], s.p[3] - s.p[1]) > 0.008;
-      if (big) this.draw.strokes.push(finishStroke(s));
+      if (big) this.addStroke(finishStroke(s));
       this.redrawDrawing();
       this.updateDrawBtn();
     };
@@ -1679,7 +1715,7 @@ export class ReviewView {
     const scope = this.local
       ? null
       : this.store.kind === 'live'
-        ? h('div', { class: 'notes-scope shared' }, h('span', { class: 'live-dot', 'aria-hidden': 'true' }), h('span', null, 'Live: everyone who opens this file in ReviewDrop sees these notes.'))
+        ? h('div', { class: 'notes-scope shared' }, h('span', { class: 'live-dot', 'aria-hidden': 'true' }), h('span', null, h('b', null, 'Live'), ' for everyone who opens this file in ReviewDrop'))
         : h('div', { class: 'notes-scope' }, icon('warn', 12), h('span', null, 'Not connected: new notes wait on this computer and go live when ReviewDrop reconnects.'));
     this.ta.addEventListener('input', () => this.autosize(this.ta));
     this.ta.addEventListener('focus', () => this.player?.pause());
@@ -1762,6 +1798,7 @@ export class ReviewView {
       this.ta.value = '';
       this.autosize(this.ta);
       this.draw.strokes = [];
+      this.draw.past = [];
       this.draw.f = null;
       this.toggleDraw(false);
       this.updateDrawBtn();
@@ -2360,6 +2397,13 @@ export class ReviewView {
   onKey(e) {
     if (e.defaultPrevented || document.querySelector('.scrim, .menu')) return;
     if (isTyping(e)) return;
+    // Ctrl+Z (⌘Z on a Mac) takes back the last drawing step while the drawing tools are
+    // open; in the comment box it stays the box's own text undo (isTyping above)
+    if (this.draw.on && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key || '').toLowerCase() === 'z') {
+      e.preventDefault();
+      this.undoDrawing();
+      return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const p = this.player;
     if (!p) return;

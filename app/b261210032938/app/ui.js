@@ -2,6 +2,10 @@
 import { icon } from './icons.js';
 export { icon };
 
+// the key shortcuts are written with: ⌘ on a Mac, Ctrl elsewhere
+const nav = globalThis.navigator;
+export const MOD_KEY = /mac|iphone|ipad/i.test(nav?.userAgentData?.platform || nav?.platform || '') ? '⌘' : 'Ctrl';
+
 export function h(tag, props, ...kids) {
   const el = document.createElement(tag);
   if (props) {

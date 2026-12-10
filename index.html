@@ -32,6 +32,8 @@
   .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; margin-top: 30px; }
   .hero-actions .quiet-link { margin-left: -4px; } /* its padding is hit area: line the words up */
   .hero-fine { margin-top: 16px; font-size: 14px; color: rgba(255, 255, 255, 0.7); }
+  .hero-code { margin-top: 6px; }
+  .hero-code b { color: #fff; font-weight: 700; }
   .hero-foot { display: flex; }
   .hero-tab {
     position: relative; margin: 0; padding: 0 30px 22px max(24px, calc((100% - 1180px) / 2));
@@ -359,6 +361,7 @@
         <a class="quiet-link" href="#features">See what it does</a>
       </div>
       <p class="hero-fine in6" id="price-line">Free for now. Sign in with your Google account.</p>
+      <p class="hero-fine hero-code in6" id="promo-line" hidden></p>
     </div>
 
     <div class="in-demo">
@@ -588,13 +591,26 @@
     }
   }
 
-  // ---------- the price line, from the same pricing.json the app reads
+  // ---------- the price line and the launch code, from the same pricing.json the app reads
   fetch('pricing.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((p) => {
     const open = (p?.plans || []).filter((x) => /^https:\/\/(test\.)?checkout\.dodopayments\.com\/buy\/pdt_/.test(x?.checkout || ''));
     if (!open.length) return;
     const days = Number.isInteger(p.trialDays) && p.trialDays > 0 ? p.trialDays : 7;
-    const m = open.find((x) => x.id === 'monthly') || open[0];
-    document.getElementById('price-line').textContent = `Free for ${days} days, then ${m.price} a ${m.per}. Sign in with your Google account.`;
+    const m = open.find((x) => x.per === 'month') || open[0];
+    const y = open.find((x) => x.per === 'year' && x !== m);
+    // the trial on Dodo's checkout takes a card and bills when it ends
+    document.getElementById('price-line').textContent = p.trialAtCheckout === true
+      ? `${days}-day free trial, then ${m.price} a ${m.per}${y ? ` or ${y.price} a year` : ''}. Cancel anytime.`
+      : `Free for ${days} days, then ${m.price} a ${m.per}. Sign in with your Google account.`;
+    const c = p.promo;
+    if (c && /^[A-Z0-9]{3,32}$/.test(c.code || '') && typeof c.text === 'string' && c.text.length <= 90 && (!c.plan || open.some((x) => x.id === c.plan))) {
+      // text only: nothing from the file becomes HTML
+      const line = document.getElementById('promo-line');
+      const code = document.createElement('b');
+      code.textContent = c.code;
+      line.replaceChildren('Launch code ', code, `: ${c.text}`);
+      line.hidden = false;
+    }
   }).catch(() => {});
 
   // ---------- the app at work: one loop of a review, beat by beat

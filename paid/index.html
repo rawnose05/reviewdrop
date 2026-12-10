@@ -65,13 +65,16 @@
 <script>
 (() => {
   'use strict';
-  // Dodo adds ?payment_id=…&status=…&license_key=…&email=… (several keys: comma-separated)
+  // Dodo adds ?payment_id=…&status=…&license_key=…&email=… (several keys: comma-separated);
+  // a subscription brings subscription_id, and its status (active, also while the free
+  // trial runs)
   const q = new URLSearchParams(location.search.slice(1) || location.hash.replace(/^#\??/, ''));
   const status = (q.get('status') || '').toLowerCase();
   const key = (q.get('license_key') || '').split(',')[0].trim().slice(0, 200);
   // the key and the email leave the address bar (and this page's history entry) at once
   if (location.search || location.hash) history.replaceState(null, '', location.pathname);
-  const paid = !status || status === 'succeeded' || status === 'active';
+  // only a clear no is a failure: anything still on its way waits for the key (by email)
+  const paid = !['failed', 'cancelled', 'canceled', 'expired', 'requires_payment_method'].includes(status);
   const card = document.getElementById('card');
   const brand = card.querySelector('.brand');
   const appUrl = new URL('../app/', location.href).href;
@@ -119,7 +122,7 @@
     if (state === 'failed') {
       kids = [el('h1', {}, 'The payment didn’t go through'),
         el('p', {}, `Dodo Payments says the payment is “${status}”, so ReviewDrop isn’t unlocked yet.`),
-        el('p', {}, 'To try again, open ReviewDrop, click your account picture, choose Plan and license, then Subscribe.'),
+        el('p', {}, 'To try again, open ReviewDrop, click your account picture, choose Plan and license, and pick your plan again.'),
         el('div', { class: 'actions' }, openApp())];
     } else if (state === 'nokey') {
       kids = [el('h1', {}, 'Thanks for subscribing'),
@@ -131,6 +134,7 @@
     } else if (state === 'done') {
       kids = [tick(), el('h1', {}, 'ReviewDrop is unlocked'),
         el('p', {}, 'Thank you for subscribing. ReviewDrop is unlocked in this browser for as long as your plan runs. The key is in your email too, for another computer or browser.'),
+        el('p', {}, 'A plan that starts with a free trial is charged when the trial ends, unless you cancel before then (the link is in your receipt email).'),
         el('div', { class: 'actions' }, openApp())];
     } else {
       kids = [el('h1', {}, 'ReviewDrop isn’t unlocked yet'),

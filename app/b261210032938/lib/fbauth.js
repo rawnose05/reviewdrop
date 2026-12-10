@@ -135,6 +135,20 @@ export async function liveToken({ force = false } = {}) {
   return inflight;
 }
 
+// Each Google sign-in also signs in to Firebase straight away, not only when a file opens,
+// so the project's user list (Firebase console: Authentication, Users) shows everyone
+// who signed in to ReviewDrop and when they last did. fresh: a new sign-in, so the old
+// session goes and "Signed In" moves on; otherwise only when there is no session yet
+// (people signed in from before this).
+export async function recordSignIn({ fresh = true } = {}) {
+  if (!(await liveConfigured())) return;
+  const { account } = await chrome.storage.local.get('account');
+  if (!account?.email) return;
+  if (fresh) await chrome.storage.local.remove('fb');
+  else if (await stored()) return;
+  await liveToken();
+}
+
 export async function liveSignOut() {
   await chrome.storage.local.remove('fb');
 }

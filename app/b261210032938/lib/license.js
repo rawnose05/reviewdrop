@@ -1,12 +1,17 @@
 // Trial and license.
 //
-// ReviewDrop is free for the first 7 days, then a subscription through Dodo Payments
-// keeps it unlocked: by the month or by the year, one Dodo product each. Checkout is
-// Dodo's own page: ReviewDrop never sees a card. After paying, Dodo sends the buyer to
-// the ReviewDrop site (store/site/paid/), which hands the license key straight to
-// ReviewDrop; the key is also emailed. The key is activated on this browser with Dodo's
-// public license API (made to be called from apps: no API key, and it answers extension
-// pages) and checked again once a day.
+// ReviewDrop is a subscription through Dodo Payments, by the month or by the year (one
+// Dodo product each), and it starts with a 7-day free trial. With trialAtCheckout (the
+// site's pricing.json) the trial is Dodo's: the products have a trial period, so the
+// checkout takes a card, charges nothing today and bills when the trial ends unless the
+// subscription is cancelled first, and the key comes at once ('start' until then: your
+// own files wait for it). Without it the trial is counted here, no card, and the plans
+// come after it ('trial', then 'expired'). Checkout is Dodo's own page: ReviewDrop never
+// sees a card. After checkout, Dodo sends the buyer to the ReviewDrop site
+// (store/site/paid/), which hands the license key straight to ReviewDrop; the key is also
+// emailed. The key is activated on this browser with Dodo's public license API (made to
+// be called from apps: no API key, and it answers extension pages) and checked again once
+// a day.
 //
 // A subscription's key follows the subscription (Dodo's license key docs): it stays on
 // while the subscription runs (a late payment's grace period too), goes off when it is
@@ -49,6 +54,17 @@ function cleanPlan(raw, dev) {
   return { id, price, per: raw.per, checkout: CHECKOUT.test(c) || (dev && LOCAL_CHECKOUT.test(c)) ? c : '' };
 }
 
+// The launch code (PRICING.promo): a code as Dodo keeps it (capitals and digits), one
+// short line on what it gives, and the plan it is for. Anything else: no code shown.
+function cleanPromo(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const code = typeof raw.code === 'string' && /^[A-Z0-9]{3,32}$/.test(raw.code.trim()) ? raw.code.trim() : null;
+  const text = typeof raw.text === 'string' ? raw.text.trim().replace(/\s+/g, ' ') : '';
+  if (!code || !text || text.length > 90) return null;
+  const plan = typeof raw.plan === 'string' && /^[a-z]{2,16}$/.test(raw.plan) ? raw.plan : null;
+  return plan ? { code, text, plan } : { code, text };
+}
+
 // pricing.json comes from the web: take only what fits, keep the rest built in. (A
 // 1.3 file, one price and one link, has no plans: the built-in plans stay, off.)
 export function cleanPricing(raw, { dev = false } = {}) {
@@ -67,6 +83,8 @@ export function cleanPricing(raw, { dev = false } = {}) {
     if (!u || PORTAL.test(u) || (dev && LOCAL_PORTAL.test(u))) p.portal = u;
   }
   if (Number.isInteger(raw.trialDays) && raw.trialDays >= 1 && raw.trialDays <= 30) p.trialDays = raw.trialDays;
+  if (typeof raw.trialAtCheckout === 'boolean') p.trialAtCheckout = raw.trialAtCheckout;
+  if ('promo' in raw) p.promo = cleanPromo(raw.promo);
   if (typeof raw.freeReviewers === 'boolean') p.freeReviewers = raw.freeReviewers;
   if (typeof raw.wholeDriveApproved === 'boolean') p.wholeDriveApproved = raw.wholeDriveApproved;
   return p;
@@ -185,15 +203,17 @@ export async function refreshPricing({ force = false } = {}) {
 }
 
 // ------------------------------------------------------------------ status
-// { state: 'off' | 'trial' | 'expired' | 'licensed', daysLeft, day, trialDays, pricing, license }
+// { state: 'off' | 'start' | 'trial' | 'expired' | 'licensed', daysLeft, day, trialDays, pricing, license }
+// 'start': the trial is on Dodo's checkout and hasn't been started here (no key yet).
 // license.plan: the plan the key was bought on ('monthly' | 'yearly'), when Dodo said.
 export async function licenseStatus() {
   const [p, { license } = {}] = await Promise.all([pricing(), chrome.storage.local.get('license').catch(() => ({}))]);
   const on = openPlans(p).length > 0;
-  // the clock runs only while pricing is on: days before a payment link was set don't count
-  const t = on ? trialMath(await trialClock(), p.trialDays) : { daysLeft: p.trialDays, day: 1, over: false };
+  // the clock runs only while pricing is on (days before a payment link was set don't
+  // count), and only for a trial counted here: Dodo keeps the one on its checkout
+  const t = on && !p.trialAtCheckout ? trialMath(await trialClock(), p.trialDays) : { daysLeft: p.trialDays, day: 1, over: false };
   const has = !!license?.key && license.valid !== false;
-  const state = has ? 'licensed' : !on ? 'off' : t.over ? 'expired' : 'trial';
+  const state = has ? 'licensed' : !on ? 'off' : p.trialAtCheckout ? 'start' : t.over ? 'expired' : 'trial';
   return {
     state,
     pricing: p,
