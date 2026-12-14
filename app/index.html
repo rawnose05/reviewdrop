@@ -1,31 +1,63 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <script>
-  // ReviewDrop lives at reviewdrop.app: the old address and www forward there, with the
-  // rest of the link (path, ?query and #part) kept as it was
-  (function (l) {
-    if (l.hostname === 'rawnose05.github.io' || l.hostname === 'www.reviewdrop.app') {
-      l.replace('https://reviewdrop.app' + l.pathname.replace(/^\/reviewdrop(?=\/|$)/, '') + l.search + l.hash);
-    }
-  })(location);
-  </script>
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="robots" content="noindex">
-  <meta name="theme-color" content="#131315">
-  <meta name="description" content="Frame-accurate video review on Google Drive.">
-  <title>ReviewDrop</title>
-  <link rel="icon" href="icons/icon32.png">
-  <link rel="preload" href="b261210233057/fonts/DMSans.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="b261210233057/app.css">
-  <link rel="stylesheet" href="b261210233057/web.css">
-  <script type="module" src="b261210233057/web/boot.js"></script>
+<meta charset="utf-8">
+<!-- reviewdrop:offline
+     The notice people see while the site is switched off: it stands in for the home page, the app and
+     review links. `python tools/sync_site.py --offline` puts it there and `--online` takes it away again.
+     Addresses start at the root, because the same file is served from /, /app/ and /r/. -->
+<script>
+// ReviewDrop lives at reviewdrop.app: the old address and www forward there, with the
+// rest of the link (path, ?query and #part) kept as it was
+(function (l) {
+  if (l.hostname === 'rawnose05.github.io' || l.hostname === 'www.reviewdrop.app') {
+    l.replace('https://reviewdrop.app' + l.pathname.replace(/^\/reviewdrop(?=\/|$)/, '') + l.search + l.hash);
+  }
+})(location);
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#131315">
+<title>ReviewDrop is offline for now</title>
+<link rel="canonical" href="https://reviewdrop.app/">
+<link rel="icon" href="/icon128.png">
+<!-- the same link preview as the home page: chats and X keep a copy of it for days, so it must not say "offline" -->
+<meta name="description" content="Review your Google Drive videos frame by frame: notes on the exact frame, drawings, ranges, versions and approvals.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ReviewDrop">
+<meta property="og:title" content="ReviewDrop · Frame-accurate video review on Google Drive">
+<meta property="og:description" content="Review your Google Drive videos frame by frame: notes on the exact frame, drawings, ranges, versions and approvals.">
+<meta property="og:url" content="https://reviewdrop.app/">
+<meta property="og:image" content="https://reviewdrop.app/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://reviewdrop.app/og.png">
+<link rel="stylesheet" href="/site.css">
+<style>
+  body { display: grid; place-items: center; padding: 24px; }
+  .card { width: min(440px, 100%); padding: 28px; border-radius: 24px; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); }
+  .brand { font-size: 17px; }
+  .brand .mark { width: 30px; height: 30px; border-radius: 9px; }
+  h1 { margin-top: 24px; font-size: 24px; line-height: 1.25; font-weight: 800; letter-spacing: -0.01em; }
+  p { margin-top: 12px; font-size: 15px; }
+  nav { display: flex; gap: 24px; margin-top: 16px; font-size: 14px; }
+  nav a { display: inline-flex; align-items: center; min-height: 44px; color: var(--soft); font-weight: 600; text-decoration: none; }
+  nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
+  @media (prefers-reduced-motion: no-preference) { .card { animation: rise 520ms var(--out) backwards; } }
+</style>
 </head>
-<body data-mode="tab" data-platform="web">
-  <div id="app"></div>
-  <div id="toasts" aria-live="polite"></div>
-  <div class="boot" aria-hidden="true"><span class="brand-mark"><svg class="ic" viewBox="0 0 16 16" width="30" height="30" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M8 .6L12.4 7.12A5.31 5.31 0 1 1 3.6 7.12ZM7.07 7.97L9.81 9.52A.55 .55 0 0 1 9.81 10.48L7.07 12.03A.55 .55 0 0 1 6.25 11.55L6.25 8.45A.55 .55 0 0 1 7.07 7.97Z"/></svg></span></div>
-  <noscript><p style="font:15px system-ui;color:#d2d2d7;text-align:center;margin-top:40vh">ReviewDrop needs JavaScript.</p></noscript>
+<body>
+<main class="card">
+  <span class="brand"><span class="mark"><svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M8 .6L12.4 7.12A5.31 5.31 0 1 1 3.6 7.12ZM7.07 7.97L9.81 9.52A.55 .55 0 0 1 9.81 10.48L7.07 12.03A.55 .55 0 0 1 6.25 11.55L6.25 8.45A.55 .55 0 0 1 7.07 7.97Z"/></svg></span>ReviewDrop</span>
+  <h1>ReviewDrop is offline for now</h1>
+  <p>Your videos are still in your Google Drive, and your notes are saved.</p>
+  <p>If someone sent you a review link, keep it. It will open again when ReviewDrop is back.</p>
+  <nav aria-label="Help">
+    <a href="/support">Contact support</a>
+    <a href="/privacy">Privacy</a>
+  </nav>
+</main>
 </body>
 </html>

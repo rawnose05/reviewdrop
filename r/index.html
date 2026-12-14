@@ -2,6 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- reviewdrop:offline
+     The notice people see while the site is switched off: it stands in for the home page, the app and
+     review links. `python tools/sync_site.py --offline` puts it there and `--online` takes it away again.
+     Addresses start at the root, because the same file is served from /, /app/ and /r/. -->
 <script>
 // ReviewDrop lives at reviewdrop.app: the old address and www forward there, with the
 // rest of the link (path, ?query and #part) kept as it was
@@ -12,114 +16,48 @@
 })(location);
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#131315">
-<title>Open in ReviewDrop</title>
-<link rel="icon" href="../icon128.png">
-<!-- the preview a review link shows in a chat. The file rides after the #, which never reaches the
-     site, so every review link shows this same card (the home page's picture, tools/make-og-card.mjs) -->
+<title>ReviewDrop is offline for now</title>
+<link rel="canonical" href="https://reviewdrop.app/">
+<link rel="icon" href="/icon128.png">
+<!-- the same link preview as the home page: chats and X keep a copy of it for days, so it must not say "offline" -->
+<meta name="description" content="Review your Google Drive videos frame by frame: notes on the exact frame, drawings, ranges, versions and approvals.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ReviewDrop">
-<meta property="og:title" content="Open in ReviewDrop">
-<meta property="og:description" content="Leave notes right on the frames. It’s free for you: just sign in with your Google account.">
+<meta property="og:title" content="ReviewDrop · Frame-accurate video review on Google Drive">
+<meta property="og:description" content="Review your Google Drive videos frame by frame: notes on the exact frame, drawings, ranges, versions and approvals.">
+<meta property="og:url" content="https://reviewdrop.app/">
 <meta property="og:image" content="https://reviewdrop.app/og.png">
+<meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://reviewdrop.app/og.png">
-<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="/site.css">
 <style>
   body { display: grid; place-items: center; padding: 24px; }
   .card { width: min(440px, 100%); padding: 28px; border-radius: 24px; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); }
-  .js .card { animation: rise 520ms var(--out) both; }
   .brand { font-size: 17px; }
   .brand .mark { width: 30px; height: 30px; border-radius: 9px; }
   h1 { margin-top: 24px; font-size: 24px; line-height: 1.25; font-weight: 800; letter-spacing: -0.01em; }
-  .note { margin-top: 10px; color: var(--text-3); font-size: 15px; }
-  .file { display: flex; align-items: center; gap: 12px; margin-top: 24px; padding: 12px 14px; border-radius: 14px; background: var(--ink); box-shadow: inset 0 0 0 1px var(--line); color: #fff; font-weight: 600; }
-  .file svg { flex: none; width: 22px; height: 22px; color: var(--soft); }
-  .file span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .status { display: flex; align-items: center; gap: 10px; margin-top: 18px; color: var(--text-2); font-size: 15px; }
-  .spin { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--s3); border-top-color: var(--soft); animation: spin 800ms linear infinite; }
-  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 24px; }
-  .fine { margin-top: 22px; color: var(--text-3); font-size: 13px; }
-  @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) {
-    .js .card { animation: none; }
-    .spin { animation-duration: 2.4s; }
-  }
+  p { margin-top: 12px; font-size: 15px; }
+  nav { display: flex; gap: 24px; margin-top: 16px; font-size: 14px; }
+  nav a { display: inline-flex; align-items: center; min-height: 44px; color: var(--soft); font-weight: 600; text-decoration: none; }
+  nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
+  @media (prefers-reduced-motion: no-preference) { .card { animation: rise 520ms var(--out) backwards; } }
 </style>
-<script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
-<main class="card" id="card" aria-live="polite">
-  <a class="brand" href="../"><span class="mark"><svg width="21" height="21" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M8 .6L12.4 7.12A5.31 5.31 0 1 1 3.6 7.12ZM7.07 7.97L9.81 9.52A.55 .55 0 0 1 9.81 10.48L7.07 12.03A.55 .55 0 0 1 6.25 11.55L6.25 8.45A.55 .55 0 0 1 7.07 7.97Z"/></svg></span>ReviewDrop</a>
-  <noscript>
-    <h1>Turn on JavaScript to open this</h1>
-    <p class="note">ReviewDrop runs in your browser, so it needs JavaScript to open the file this link points to.</p>
-  </noscript>
+<main class="card">
+  <span class="brand"><span class="mark"><svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M8 .6L12.4 7.12A5.31 5.31 0 1 1 3.6 7.12ZM7.07 7.97L9.81 9.52A.55 .55 0 0 1 9.81 10.48L7.07 12.03A.55 .55 0 0 1 6.25 11.55L6.25 8.45A.55 .55 0 0 1 7.07 7.97Z"/></svg></span>ReviewDrop</span>
+  <h1>ReviewDrop is offline for now</h1>
+  <p>Your videos are still in your Google Drive, and your notes are saved.</p>
+  <p>If someone sent you a review link, keep it. It will open again when ReviewDrop is back.</p>
+  <nav aria-label="Help">
+    <a href="/support">Contact support</a>
+    <a href="/privacy">Privacy</a>
+  </nav>
 </main>
-<script>
-(() => {
-  'use strict';
-  // #f=<file id> or #d=<folder id>, then c=<comment id> and n=<name> (both optional)
-  const q = new URLSearchParams(location.hash.slice(1));
-  const folder = !q.get('f') && !!q.get('d');
-  const id = (q.get('f') || q.get('d') || '').trim();
-  const comment = folder ? '' : (q.get('c') || '').trim();
-  const name = (q.get('n') || '').trim().slice(0, 300);
-  const valid = /^[\w-]{10,200}$/.test(id) && (!comment || /^[\w-]{1,200}$/.test(comment));
-  const card = document.getElementById('card');
-
-  // elements from text only: the name comes from the link, so it never becomes HTML
-  function el(tag, props, ...kids) {
-    const e = document.createElement(tag);
-    for (const [k, v] of Object.entries(props || {})) e.setAttribute(k, v);
-    for (const k of kids) if (k != null) e.append(k);
-    return e;
-  }
-  function icon(d) {
-    const NS = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(NS, 'svg');
-    for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
-    const path = document.createElementNS(NS, 'path');
-    path.setAttribute('d', d);
-    svg.append(path);
-    return svg;
-  }
-  const brand = card.querySelector('.brand');
-  const app = new URL('../app/', location.href);
-  // another link pasted into this same tab: start over with it
-  window.addEventListener('hashchange', () => location.reload());
-
-  if (!valid) {
-    document.title = 'This review link doesn’t work · ReviewDrop';
-    card.replaceChildren(brand,
-      el('h1', null, 'This review link doesn’t work'),
-      el('p', { class: 'note' }, 'Part of it is missing or was changed on the way. Ask whoever sent it for a fresh link, or open ReviewDrop and choose the file there.'),
-      el('div', { class: 'actions' }, el('a', { class: 'cta blue sm', href: app.href }, 'Open ReviewDrop')));
-    return;
-  }
-
-  card.replaceChildren(brand,
-    el('div', { class: 'file' },
-      icon(folder
-        ? 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'
-        : 'M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM10 9l5 3-5 3z'),
-      el('span', null, name || (folder ? 'Shared folder' : 'Shared file'))),
-    el('p', { class: 'status' }, el('span', { class: 'spin', 'aria-hidden': 'true' }), 'Opening in ReviewDrop…'),
-    el('p', { class: 'fine' }, 'The link carries only the file’s ID and name. ReviewDrop opens it with your own Google account.'));
-
-  // into the app: the file (and the note the link points at), or the folder. link=1 has
-  // the app open Google's file picker on it by itself when it hasn't been given it yet.
-  const extra = new URLSearchParams();
-  if (comment) extra.set('c', comment);
-  extra.set('link', '1');
-  app.hash = folder ? `#/f/${id}?link=1` : `#/r/${id}?${extra}`;
-  location.replace(app.href);
-})();
-</script>
 </body>
 </html>
